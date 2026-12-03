@@ -1,0 +1,258 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../shared/layouts.dart';
+import '../shared/prefs.dart';
+import 'strings.dart';
+
+class AppBridge {
+  static const _ch = MethodChannel('harf/app');
+
+  static Future<Prefs> prefs() async => Prefs.fromDynamic(await _ch.invokeMethod('getPrefs'));
+  static Future<void> set(String key, Object? value) => _ch.invokeMethod('setPref', {'key': key, 'value': value});
+  static Future<({bool enabled, bool selected})> status() async {
+    final m = await _ch.invokeMethod<Map>('imeStatus') ?? const {};
+    return (enabled: m['enabled'] == true, selected: m['selected'] == true);
+  }
+
+  static Future<void> openImeSettings() => _ch.invokeMethod('openImeSettings');
+  static Future<void> showImePicker() => _ch.invokeMethod('showImePicker');
+}
+
+class SettingsPage extends StatefulWidget {
+  final ValueChanged<Prefs> onPrefs;
+  const SettingsPage({super.key, required this.onPrefs});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  Prefs _p = const Prefs({});
+  bool _enabled = false, _selected = false;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    // The system picker is a dialog, so lifecycle events miss it; a cheap poll keeps the steps current.
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) => _refreshStatus());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final p = await AppBridge.prefs();
+    if (!mounted) return;
+    setState(() => _p = p);
+    widget.onPrefs(p);
+    _refreshStatus();
+  }
+
+  Future<void> _refreshStatus() async {
+    // The globe key changes the layout from the keyboard; follow it here.
+    final p = await AppBridge.prefs();
+    if (mounted && p.raw.toString() != _p.raw.toString()) setState(() => _p = p);
+    final s = await AppBridge.status();
+    if (!mounted || (s.enabled == _enabled && s.selected == _selected)) return;
+    setState(() {
+      _enabled = s.enabled;
+      _selected = s.selected;
+    });
+  }
+
+  Future<void> _set(String key, Object? value) async {
+    final raw = Map<String, Object?>.of(_p.raw)..[key] = value;
+    final p = Prefs(raw);
+    setState(() => _p = p);
+    widget.onPrefs(p);
+    await AppBridge.set(key, value);
+  }
+
+  String _layoutName(KbLayout id) => switch (id) {
+        KbLayout.f => S.layoutF,
+        KbLayout.trq => S.layoutTrQ,
+        KbLayout.q => S.layoutQ,
+      };
+
+  String _preview(KbLayout id) =>
+      layoutFor(id).letterRows.first.where((k) => k.kind == KeyKind.char).map((k) => k.text).join(' ');
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final enabledSet = _p.enabledLayouts.toSet();
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          Image.asset('assets/icon.png', width: 30, height: 30),
+          const SizedBox(width: 12),
+          const Text(S.appName),
+        ]),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          if (!_enabled || !_selected) ...[
+            _Header(S.setup),
+            _Step(n: 1, title: S.step1, body: S.step1Body, done: _enabled, action: S.open, onTap: AppBridge.openImeSettings),
+            _Step(n: 2, title: S.step2, body: S.step2Body, done: _selected, action: S.choose, onTap: _enabled ? AppBridge.showImePicker : null),
+          ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: TextField(
+              decoration: InputDecoration(labelText: S.tryHere, border: const OutlineInputBorder()),
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 1,
+              maxLines: 3,
+            ),
+          ),
+          _Header(S.layout),
+          RadioGroup<KbLayout>(
+            groupValue: _p.layout,
+            onChanged: (v) {
+              if (v == null) return;
+              _set(Prefs.keyLayout, v.name);
+              if (!enabledSet.contains(v)) {
+                _set(Prefs.keyEnabled, [...enabledSet.map((e) => e.name), v.name].join(','));
+              }
+            },
+            child: Column(children: [
+              for (final id in KbLayout.values)
+                RadioListTile<KbLayout>(
+                  value: id,
+                  title: Text(_layoutName(id)),
+                  subtitle: Text(_preview(id), style: TextStyle(fontFamily: 'monospace', color: cs.onSurfaceVariant, letterSpacing: 0.5)),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text(S.switchBetween, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(spacing: 8, children: [
+              for (final id in KbLayout.values)
+                FilterChip(
+                  label: Text(_layoutName(id)),
+                  selected: enabledSet.contains(id),
+                  onSelected: id == _p.layout
+                      ? null
+                      : (on) {
+                          final next = {...enabledSet};
+                          on ? next.add(id) : next.remove(id);
+                          _set(Prefs.keyEnabled, [for (final l in KbLayout.values) if (next.contains(l)) l.name].join(','));
+                        },
+                ),
+            ]),
+          ),
+          _Header(S.typing),
+          SwitchListTile(title: Text(S.numberRow), subtitle: Text(S.numberRowBody), value: _p.numberRow, onChanged: (v) => _set(Prefs.keyNumberRow, v)),
+          SwitchListTile(title: Text(S.autoCaps), subtitle: Text(S.autoCapsBody), value: _p.autoCaps, onChanged: (v) => _set(Prefs.keyAutoCaps, v)),
+          SwitchListTile(title: Text(S.doubleSpace), subtitle: Text(S.doubleSpaceBody), value: _p.doubleSpace, onChanged: (v) => _set(Prefs.keyDoubleSpace, v)),
+          _Header(S.feedback),
+          SwitchListTile(title: Text(S.vibrate), value: _p.vibrate, onChanged: (v) => _set(Prefs.keyVibrate, v)),
+          SwitchListTile(title: Text(S.sound), value: _p.sound, onChanged: (v) => _set(Prefs.keySound, v)),
+          _Header(S.look),
+          _Segmented(
+            title: S.theme,
+            value: _p.theme,
+            options: {'system': S.themeSystem, 'light': S.themeLight, 'dark': S.themeDark},
+            onChanged: (v) => _set(Prefs.keyTheme, v),
+          ),
+          _Segmented(
+            title: S.keyHeight,
+            value: _p.keyHeight,
+            options: {'s': S.small, 'm': S.medium, 'l': S.large},
+            onChanged: (v) => _set(Prefs.keyKeyHeight, v),
+          ),
+          _Segmented(
+            title: S.language,
+            value: _p.lang,
+            options: const {'en': 'English', 'tr': 'Türkçe'},
+            onChanged: (v) => _set(Prefs.keyLang, v),
+          ),
+          _Header(S.tips),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(S.tipsBody, style: const TextStyle(height: 1.6))),
+          _Header(S.privacy),
+          ListTile(leading: const Icon(Icons.lock_outline), title: Text(S.privacyBody)),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: Text(S.about),
+            subtitle: const Text('${S.appVersion} · ${S.license}'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  final String text;
+  const _Header(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 6),
+        child: Text(text, style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
+      );
+}
+
+class _Step extends StatelessWidget {
+  final int n;
+  final String title, body, action;
+  final bool done;
+  final VoidCallback? onTap;
+  const _Step({required this.n, required this.title, required this.body, required this.done, required this.action, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: done ? cs.primary : cs.surfaceContainerHighest,
+        foregroundColor: done ? cs.onPrimary : cs.onSurface,
+        child: done ? const Icon(Icons.check) : Text('$n'),
+      ),
+      title: Text(title),
+      subtitle: Text(body),
+      trailing: done ? Text(S.done, style: TextStyle(color: cs.primary)) : FilledButton(onPressed: onTap, child: Text(action)),
+    );
+  }
+}
+
+class _Segmented extends StatelessWidget {
+  final String title, value;
+  final Map<String, String> options;
+  final ValueChanged<String> onChanged;
+  const _Segmented({required this.title, required this.value, required this.options, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.bodyLarge),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [for (final e in options.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+                selected: {value},
+                onSelectionChanged: (s) => onChanged(s.first),
+              ),
+            ),
+          ],
+        ),
+      );
+}
