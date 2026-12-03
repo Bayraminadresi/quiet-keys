@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
 import 'keyboard_theme.dart';
+import 'keyboard_widgets.dart';
+import 'voice_panel.dart';
 
 /// Runs inside the keyboard service (see HarfImeService.kt).
 class KeyboardApp extends StatefulWidget {
@@ -37,9 +39,15 @@ class _Touch {
   List<String>? popup;
   Rect? popupRect;
   int popupIndex = 0;
-  double cursorAccum = 0;
+  double accumX = 0, accumY = 0;
   bool movedCursor = false;
   bool longFired = false;
+
+  /// Backspace swipe: number of words selected for deletion (-1 = not swiping).
+  int swipeWords = -1;
+
+  /// Second finger in trackpad mode: toggles selection, types nothing.
+  bool trackpadTap = false;
   _Touch(this.key, this.start);
 
   void cancelTimers() {
@@ -60,11 +68,20 @@ class _KeyboardAppState extends State<KeyboardApp> {
   String _enter = 'newline';
   bool _password = false;
   bool _canSwitch = true;
+  bool _multiLine = false;
+  bool _voiceReady = false;
   bool _lastWasSpace = false;
   double _sentHeight = -1;
 
+  /// Trackpad mode (hold space): labels fade out and the whole keyboard moves the cursor.
+  bool _trackpad = false;
+  bool _selecting = false;
+  VoiceState? _voice;
+
   final Map<int, _Touch> _touches = {};
   List<_Placed> _keys = const [];
+
+  String _t(String en, String tr) => _prefs.lang == 'tr' ? tr : en;
 
   @override
   void initState() {
@@ -83,17 +100,41 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _enter = m['enter'] as String;
           _password = m['password'] as bool;
           _canSwitch = m['canSwitch'] as bool;
+          _multiLine = m['multiLine'] as bool;
+          _voiceReady = m['voiceReady'] as bool;
           _page = _Page.letters;
           _lastWasSpace = false;
           _shift = _Shift.off;
+          _voice = null;
           _applyCaps(m['caps'] as int);
         });
       case 'finish':
         _cancelAll();
+        if (mounted) setState(() => _voice = null);
       case 'caps':
-        if (_touches.isEmpty) setState(() => _applyCaps(call.arguments as int));
+        if (_touches.isEmpty && !_trackpad) setState(() => _applyCaps(call.arguments as int));
       case 'prefs':
         _applyPrefs(Prefs.fromDynamic(call.arguments));
+      case 'voiceLevel':
+        if (_voice != null) setState(() => _voice!.addLevel((call.arguments as num).toDouble()));
+      case 'voiceText':
+        final m = call.arguments as Map;
+        if (_voice != null) {
+          setState(() {
+            _voice!.finalText = m['final'] as String;
+            _voice!.partial = m['partial'] as String;
+          });
+        }
+      case 'voiceDone':
+        final m = call.arguments as Map;
+        if (_voice?.phase != VoicePhase.error) {
+          setState(() {
+            _voice = null;
+            _applyCaps(m['caps'] as int);
+          });
+        }
+      case 'voiceError':
+        _showVoiceError(call.arguments as String);
     }
     return null;
   }
@@ -116,6 +157,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
       t.cancelTimers();
     }
     _touches.clear();
+    _trackpad = false;
+    _selecting = false;
     if (mounted) setState(() {});
   }
 
@@ -147,7 +190,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final comma = switch (_kind) {
       'email' => const KeyDef('@'),
       'url' => const KeyDef('/'),
-      _ => const KeyDef(',', alts: [';', ':', '-']),
+      // Hold the comma key for voice typing.
+      _ => _password ? const KeyDef(',') : const KeyDef(',', kind: KeyKind.comma),
     };
     final showLayout = _page == _Page.letters && (_prefs.enabledLayouts.length > 1 || _canSwitch);
     final side = [
@@ -202,11 +246,16 @@ class _KeyboardAppState extends State<KeyboardApp> {
     return best;
   }
 
+  double get _unitWidth =>
+      _keys.where((k) => k.def.width == 1).map((k) => k.rect.width).fold(double.infinity, math.min).clamp(20.0, 80.0);
+
   // ---------------------------------------------------------------- typing
 
-  String _label(KeyDef k) => _shift != _Shift.off && _page == _Page.letters ? _kl.upper(k.text) : k.text;
+  bool get _upper => _shift != _Shift.off && _page == _Page.letters;
 
-  String _altLabel(String s) => _shift != _Shift.off && _page == _Page.letters ? _kl.upper(s) : s;
+  String _label(KeyDef k) => _upper ? _kl.upper(k.text) : k.text;
+
+  String _altLabel(String s) => _upper ? _kl.upper(s) : s;
 
   Future<void> _commit(String text) async {
     final wasShiftOnce = _shift == _Shift.once;
@@ -240,15 +289,14 @@ class _KeyboardAppState extends State<KeyboardApp> {
     if (mounted) setState(() => _applyCaps(caps));
   }
 
-  void _feedback(KeyDef k) {
-    final kind = switch (k.kind) {
-      KeyKind.delete => 'delete',
-      KeyKind.space => 'space',
-      KeyKind.enter => 'enter',
-      _ => 'key',
-    };
-    _channel.invokeMethod('feedback', kind);
-  }
+  void _feedback(String kind) => _channel.invokeMethod('feedback', kind);
+
+  String _feedbackKind(KeyDef k) => switch (k.kind) {
+        KeyKind.delete => 'delete',
+        KeyKind.space => 'space',
+        KeyKind.enter => 'enter',
+        _ => 'key',
+      };
 
   void _cycleLayout() {
     final list = _prefs.enabledLayouts;
@@ -266,6 +314,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     switch (k.kind) {
       case KeyKind.char:
       case KeyKind.digit:
+      case KeyKind.comma:
         _commit(_label(k));
       case KeyKind.space:
         _space();
@@ -299,11 +348,93 @@ class _KeyboardAppState extends State<KeyboardApp> {
     }
   }
 
-  List<String> _altsFor(KeyDef k) => k.alts;
+  // ---------------------------------------------------------------- voice
+
+  void _startVoice() {
+    if (!_voiceReady) {
+      setState(() => _voice = VoiceState(
+            VoicePhase.setup,
+            message: _t(
+              'Voice typing is not set up yet.\nOpen Harf and turn it on under Voice typing.',
+              'Sesle yazma henüz kurulmadı.\nHarf\'i açıp Sesle yazma bölümünden aç.',
+            ),
+          ));
+      return;
+    }
+    setState(() => _voice = VoiceState(VoicePhase.listening));
+    _channel.invokeMethod('voiceStart', _prefs.voiceLang);
+  }
+
+  void _showVoiceError(String code) {
+    final msg = switch (code) {
+      'permission' => _t('Harf needs the microphone. Open Harf to allow it.', 'Harf\'in mikrofon izni yok. İzin vermek için Harf\'i aç.'),
+      'android' => _t('Voice typing needs Android 12 or newer.', 'Sesle yazma için Android 12 veya üstü gerekir.'),
+      'unavailable' => _t('This phone has no on-device speech recognition.', 'Bu telefonda cihaz üstü ses tanıma yok.'),
+      'language' || 'languagePack' => _t(
+          'The offline speech pack for this language is missing. Open Harf to download it.',
+          'Bu dilin çevrimdışı ses paketi yüklü değil. İndirmek için Harf\'i aç.',
+        ),
+      'busy' => _t('The speech recognizer is busy. Try again.', 'Ses tanıyıcı meşgul. Tekrar dene.'),
+      'audio' => _t('The microphone could not be used.', 'Mikrofon kullanılamadı.'),
+      _ => _t('Voice typing stopped ($code).', 'Sesle yazma durdu ($code).'),
+    };
+    final setup = code == 'permission' || code == 'language' || code == 'languagePack';
+    setState(() => _voice = VoiceState(setup ? VoicePhase.setup : VoicePhase.error, message: msg));
+  }
+
+  void _voiceCancel() {
+    _channel.invokeMethod('voiceCancel');
+    setState(() => _voice = null);
+  }
+
+  void _voiceDone() {
+    setState(() => _voice?.phase = VoicePhase.finishing);
+    _channel.invokeMethod('voiceStop');
+  }
+
+  // ---------------------------------------------------------------- trackpad
+
+  void _enterTrackpad(_Touch t) {
+    t.longFired = true;
+    _feedback('key');
+    setState(() {
+      _trackpad = true;
+      _selecting = false;
+    });
+  }
+
+  void _trackpadMove(_Touch t, Offset delta) {
+    final hStep = 7.0;
+    final vStep = (_keys.isEmpty ? 50.0 : _keys.first.rect.height) * 0.7;
+    t.accumX += delta.dx;
+    t.accumY += delta.dy;
+    while (t.accumX.abs() >= hStep) {
+      final dir = t.accumX.sign.toInt();
+      _channel.invokeMethod('cursorH', {'dir': dir, 'select': _selecting});
+      t.accumX -= dir * hStep;
+    }
+    if (!_multiLine) {
+      t.accumY = 0;
+      return;
+    }
+    while (t.accumY.abs() >= vStep) {
+      final dir = t.accumY.sign.toInt();
+      _channel.invokeMethod('cursorV', {'dir': dir, 'select': _selecting});
+      t.accumY -= dir * vStep;
+    }
+  }
 
   // ---------------------------------------------------------------- touch
 
   void _down(PointerDownEvent e) {
+    if (_trackpad) {
+      // A second finger while moving the cursor starts or ends a selection.
+      final t = _Touch(_keys.first, e.localPosition)..trackpadTap = true;
+      _touches[e.pointer] = t;
+      _feedback('key');
+      setState(() => _selecting = !_selecting);
+      return;
+    }
     final key = _hit(e.localPosition);
     if (key == null) return;
     // Fast typing: a new finger finishes the keys still held by other fingers.
@@ -317,7 +448,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     }
     final t = _Touch(key, e.localPosition);
     _touches[e.pointer] = t;
-    _feedback(key.def);
+    _feedback(_feedbackKind(key.def));
     _startTimers(t);
     if (key.def.kind == KeyKind.delete) _delete();
     setState(() {});
@@ -328,19 +459,30 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final k = t.key.def;
     if (k.kind == KeyKind.delete) {
       t.longTimer = Timer(const Duration(milliseconds: 400), () {
+        if (t.swipeWords >= 0) return;
         t.longFired = true;
         t.repeatTimer = Timer.periodic(const Duration(milliseconds: 55), (_) => _delete());
       });
-    } else if (k.isChar && _altsFor(k).isNotEmpty) {
+    } else if (k.kind == KeyKind.comma) {
+      t.longTimer = Timer(const Duration(milliseconds: 380), () {
+        t.longFired = true;
+        _feedback('key');
+        setState(() => _touches.removeWhere((_, v) => identical(v, t)));
+        _startVoice();
+      });
+    } else if (k.isChar && k.alts.isNotEmpty) {
       t.longTimer = Timer(const Duration(milliseconds: 320), () => _openPopup(t));
     } else if (k.kind == KeyKind.shift) {
       t.longTimer = Timer(const Duration(milliseconds: 450), () {
         t.longFired = true;
         setState(() => _shift = _Shift.locked);
       });
-    } else if (k.kind == KeyKind.space || k.kind == KeyKind.layout) {
+    } else if (k.kind == KeyKind.space) {
+      t.longTimer = Timer(const Duration(milliseconds: 350), () {
+        if (!t.movedCursor) _enterTrackpad(t);
+      });
+    } else if (k.kind == KeyKind.layout) {
       t.longTimer = Timer(const Duration(milliseconds: 500), () {
-        if (t.movedCursor) return;
         t.longFired = true;
         _channel.invokeMethod('imePicker');
       });
@@ -348,10 +490,9 @@ class _KeyboardAppState extends State<KeyboardApp> {
   }
 
   void _openPopup(_Touch t) {
-    final alts = _altsFor(t.key.def).map(_altLabel).toList();
-    final unit = _keys.where((k) => k.def.width == 1).map((k) => k.rect.width).fold(t.key.rect.width, math.min);
+    final alts = t.key.def.alts.map(_altLabel).toList();
     final size = context.size ?? Size.zero;
-    final cellW = math.min(math.max(unit, 34.0), size.width / alts.length);
+    final cellW = math.min(math.max(_unitWidth, 34.0), size.width / alts.length);
     final w = cellW * alts.length;
     final left = (t.key.rect.center.dx - cellW / 2).clamp(0.0, math.max(0.0, size.width - w)).toDouble();
     final top = math.max(0.0, t.key.rect.top - t.key.rect.height * 1.05);
@@ -361,37 +502,61 @@ class _KeyboardAppState extends State<KeyboardApp> {
       t.popupRect = Rect.fromLTWH(left, top, w, t.key.rect.height);
       t.popupIndex = 0;
     });
-    _channel.invokeMethod('feedback', 'key');
+    _feedback('key');
   }
 
   void _move(PointerMoveEvent e) {
     final t = _touches[e.pointer];
-    if (t == null) return;
+    if (t == null || t.trackpadTap) return;
+    if (_trackpad) {
+      _trackpadMove(t, e.delta);
+      return;
+    }
     if (t.popup != null) {
       final r = t.popupRect!;
       final i = ((e.localPosition.dx - r.left) / (r.width / t.popup!.length)).floor().clamp(0, t.popup!.length - 1);
       if (i != t.popupIndex) setState(() => t.popupIndex = i);
       return;
     }
-    if (t.key.def.kind == KeyKind.space) {
-      // Slide on space moves the cursor.
-      final step = t.key.rect.height * 0.35;
-      final dx = e.delta.dx;
-      t.cursorAccum += dx;
-      if (!t.movedCursor && (e.localPosition.dx - t.start.dx).abs() < step) return;
-      t.movedCursor = true;
-      t.longTimer?.cancel();
-      while (t.cursorAccum.abs() >= step) {
-        final dir = t.cursorAccum.sign.toInt();
-        _channel.invokeMethod('moveCursor', dir);
-        t.cursorAccum -= dir * step;
+    final k = t.key.def.kind;
+    if (k == KeyKind.space) {
+      // Quick slide on space moves the cursor sideways.
+      final dx = e.localPosition.dx - t.start.dx;
+      if (!t.movedCursor && dx.abs() < 12) return;
+      if (!t.movedCursor) {
+        t.movedCursor = true;
+        t.longTimer?.cancel();
+      }
+      final step = 9.0;
+      t.accumX += e.delta.dx;
+      while (t.accumX.abs() >= step) {
+        final dir = t.accumX.sign.toInt();
+        _channel.invokeMethod('cursorH', {'dir': dir, 'select': false});
+        t.accumX -= dir * step;
       }
       return;
     }
-    if (t.longFired || t.key.def.kind == KeyKind.delete) return;
-    final k = _hit(e.localPosition);
-    if (k != null && k.def.isChar && t.key.def.isChar && k.rect != t.key.rect) {
-      setState(() => t.key = k);
+    if (k == KeyKind.delete) {
+      // Slide left from ⌫ to select whole words; they are deleted on release.
+      final dx = t.start.dx - e.localPosition.dx;
+      final step = _unitWidth * 1.2;
+      if (t.swipeWords < 0 && dx < step * 0.6) return;
+      if (t.swipeWords < 0) {
+        t.cancelTimers();
+        t.longFired = true;
+      }
+      final words = math.max(0, (dx / step).ceil());
+      if (words != t.swipeWords) {
+        t.swipeWords = words;
+        _channel.invokeMethod('swipeDelete', words);
+        if (words > 0) _feedback('key');
+      }
+      return;
+    }
+    if (t.longFired) return;
+    final hit = _hit(e.localPosition);
+    if (hit != null && hit.def.isChar && t.key.def.isChar && hit.rect != t.key.rect) {
+      setState(() => t.key = hit);
       _startTimers(t);
     }
   }
@@ -400,7 +565,29 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final t = _touches.remove(e.pointer);
     if (t == null) return;
     t.cancelTimers();
-    if (!cancel) {
+    if (t.trackpadTap) {
+      setState(() {});
+      return;
+    }
+    if (_trackpad) {
+      setState(() {
+        _trackpad = false;
+        _selecting = false;
+        for (final o in _touches.values) {
+          o.cancelTimers();
+        }
+        _touches.clear();
+      });
+      _channel.invokeMethod<int>('caps').then((c) {
+        if (mounted) setState(() => _applyCaps(c ?? 0));
+      });
+      return;
+    }
+    if (t.swipeWords >= 0) {
+      _channel.invokeMethod<int>('swipeDeleteEnd', !cancel && t.swipeWords > 0).then((c) {
+        if (mounted) setState(() => _applyCaps(c ?? 0));
+      });
+    } else if (!cancel) {
       if (t.popup != null) {
         _commit(t.popup![t.popupIndex]);
       } else if (!t.longFired && !t.movedCursor) {
@@ -435,67 +622,118 @@ class _KeyboardAppState extends State<KeyboardApp> {
       textDirection: TextDirection.ltr,
       child: ColoredBox(
         color: th.background,
-        child: LayoutBuilder(builder: (context, c) {
-          final size = Size(c.maxWidth, height);
-          _keys = _place(rows, size, keyH, topPad);
-          final pressed = {for (final t in _touches.values) t.key.rect};
-          final hintDigits = _page == _Page.letters && !_prefs.numberRow;
-          final children = <Widget>[
-            for (final k in _keys)
-              Positioned.fromRect(
-                rect: k.rect,
-                child: _KeyView(
-                  label: _keyLabel(k.def),
-                  icon: _keyIcon(k.def),
-                  hint: hintDigits && k.row == 0 && k.def.alts.isNotEmpty && k.def.kind == KeyKind.char ? k.def.alts.first : null,
-                  pressed: pressed.contains(k.rect),
-                  style: _styleOf(k.def),
-                  colors: th,
-                  small: !k.def.isChar && k.def.kind != KeyKind.space,
-                ),
-              ),
-          ];
-          for (final t in _touches.values) {
-            if (t.popup != null) {
-              children.add(Positioned.fromRect(rect: t.popupRect!, child: _Popup(t.popup!, t.popupIndex, th)));
-            } else if (t.key.def.isChar && !_password) {
-              final r = t.key.rect;
-              final pr = Rect.fromLTWH(r.left - r.width * 0.1, math.max(0, r.top - r.height * 1.1), r.width * 1.2, r.height);
-              children.add(Positioned.fromRect(rect: pr, child: IgnorePointer(child: _Preview(_label(t.key.def), th))));
-            }
-          }
-          return SizedBox(
-            height: height,
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: _down,
-              onPointerMove: _move,
-              onPointerUp: _up,
-              onPointerCancel: (e) => _up(e, cancel: true),
-              child: Stack(clipBehavior: Clip.none, children: children),
+        child: SizedBox(
+          height: height,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOut,
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: SlideTransition(position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(a), child: child),
             ),
-          );
-        }),
+            child: _voice != null
+                ? Padding(
+                    key: const ValueKey('voice'),
+                    padding: EdgeInsets.only(bottom: navInset),
+                    child: VoicePanel(
+                      state: _voice!,
+                      colors: th,
+                      t: _t,
+                      onCancel: _voiceCancel,
+                      onDone: _voiceDone,
+                      onRetry: _startVoice,
+                      onOpenSettings: () {
+                        _channel.invokeMethod('voiceCancel');
+                        setState(() => _voice = null);
+                        _channel.invokeMethod('openSettings');
+                      },
+                    ),
+                  )
+                : KeyedSubtree(key: const ValueKey('keys'), child: _keyboard(th, rows, keyH, topPad, height)),
+          ),
+        ),
       ),
     );
   }
 
-  _KeyStyle _styleOf(KeyDef k) => switch (k.kind) {
-        KeyKind.char || KeyKind.digit || KeyKind.space => _KeyStyle.normal,
-        KeyKind.enter => _KeyStyle.accent,
-        KeyKind.shift => _shift == _Shift.off ? _KeyStyle.special : _KeyStyle.active,
-        _ => _KeyStyle.special,
+  Widget _keyboard(KeyboardColors th, List<List<KeyDef>> rows, double keyH, double topPad, double height) {
+    return LayoutBuilder(builder: (context, c) {
+      final size = Size(c.maxWidth, height);
+      _keys = _place(rows, size, keyH, topPad);
+      final pressed = {for (final t in _touches.values) if (!t.trackpadTap) t.key.rect};
+      final hintDigits = _page == _Page.letters && !_prefs.numberRow;
+      final children = <Widget>[
+        for (final k in _keys)
+          Positioned.fromRect(
+            rect: k.rect,
+            child: KeyView(
+              label: _keyLabel(k.def),
+              icon: _keyIcon(k.def),
+              hint: hintDigits && k.row == 0 && k.def.alts.isNotEmpty && k.def.kind == KeyKind.char ? k.def.alts.first : null,
+              hintIcon: k.def.kind == KeyKind.comma ? Icons.mic_none : null,
+              pressed: pressed.contains(k.rect) && !_trackpad,
+              style: _styleOf(k.def),
+              colors: th,
+              small: !k.def.isChar && k.def.kind != KeyKind.space,
+              blank: _trackpad,
+            ),
+          ),
+      ];
+      if (_trackpad && _selecting) {
+        children.add(Positioned(
+          top: topPad + 6,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: PopIn(
+              alignment: Alignment.center,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(color: th.accent, borderRadius: BorderRadius.circular(20)),
+                child: Text(_t('Selecting', 'Seçiliyor'), style: TextStyle(color: th.onAccent, fontSize: 13)),
+              ),
+            ),
+          ),
+        ));
+      }
+      if (!_trackpad) {
+        for (final t in _touches.values) {
+          if (t.popup != null) {
+            children.add(Positioned.fromRect(rect: t.popupRect!, child: AltPopup(t.popup!, t.popupIndex, th)));
+          } else if (t.key.def.isChar && !_password && !t.longFired) {
+            final r = t.key.rect;
+            final pr = Rect.fromLTWH(r.left - r.width * 0.1, math.max(0, r.top - r.height * 1.1), r.width * 1.2, r.height);
+            children.add(Positioned.fromRect(rect: pr, child: IgnorePointer(child: KeyPreview(_label(t.key.def), th))));
+          }
+        }
+      }
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _down,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: (e) => _up(e, cancel: true),
+        child: Stack(clipBehavior: Clip.none, children: children),
+      );
+    });
+  }
+
+  KeyStyle _styleOf(KeyDef k) => switch (k.kind) {
+        KeyKind.char || KeyKind.digit || KeyKind.space || KeyKind.comma => KeyStyle.normal,
+        KeyKind.enter => KeyStyle.accent,
+        KeyKind.shift => _shift == _Shift.off ? KeyStyle.special : KeyStyle.active,
+        _ => KeyStyle.special,
       };
 
   String? _keyLabel(KeyDef k) => switch (k.kind) {
-        KeyKind.char || KeyKind.digit => _label(k),
+        KeyKind.char || KeyKind.digit || KeyKind.comma => _label(k),
         KeyKind.space => _page == _Page.letters && _kind == 'text' ? _kl.name : '',
         KeyKind.symbols || KeyKind.letters || KeyKind.symbols2 => k.text,
         _ => null,
       };
 
   IconData? _keyIcon(KeyDef k) => switch (k.kind) {
-        KeyKind.shift => _shift == _Shift.locked ? Icons.keyboard_capslock : (_shift == _Shift.once ? Icons.arrow_upward : Icons.arrow_upward_outlined),
+        KeyKind.shift => _shift == _Shift.locked ? Icons.keyboard_capslock : Icons.arrow_upward,
         KeyKind.delete => Icons.backspace_outlined,
         KeyKind.layout => _prefs.enabledLayouts.length > 1 ? Icons.language : Icons.keyboard_alt_outlined,
         KeyKind.enter => switch (_enter) {
@@ -509,130 +747,4 @@ class _KeyboardAppState extends State<KeyboardApp> {
           },
         _ => null,
       };
-}
-
-enum _KeyStyle { normal, special, accent, active }
-
-class _KeyView extends StatelessWidget {
-  final String? label;
-  final IconData? icon;
-  final String? hint;
-  final bool pressed;
-  final bool small;
-  final _KeyStyle style;
-  final KeyboardColors colors;
-
-  const _KeyView({
-    required this.label,
-    required this.icon,
-    required this.hint,
-    required this.pressed,
-    required this.small,
-    required this.style,
-    required this.colors,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg) = switch (style) {
-      _KeyStyle.normal => (colors.key, colors.text),
-      _KeyStyle.special => (colors.special, colors.text),
-      _KeyStyle.accent => (colors.accent, colors.onAccent),
-      _KeyStyle.active => (colors.active, colors.onAccent),
-    };
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 4),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: pressed ? Color.lerp(bg, colors.pressedTint, 0.35) : bg,
-          borderRadius: BorderRadius.circular(7),
-          boxShadow: [BoxShadow(color: colors.shadow, offset: const Offset(0, 1))],
-        ),
-        child: Stack(
-          children: [
-            Center(
-              child: icon != null
-                  ? Icon(icon, size: 21, color: fg)
-                  : Text(
-                      label ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: TextStyle(
-                        color: style == _KeyStyle.normal && label != null && label!.length > 2 ? colors.subtle : fg,
-                        fontSize: small || (label?.length ?? 0) > 2 ? 14 : 22,
-                        height: 1,
-                      ),
-                    ),
-            ),
-            if (hint != null)
-              Positioned(
-                top: 2,
-                right: 4,
-                child: Text(hint!, style: TextStyle(color: colors.subtle, fontSize: 10, height: 1)),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Preview extends StatelessWidget {
-  final String text;
-  final KeyboardColors colors;
-  const _Preview(this.text, this.colors);
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.popup,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [BoxShadow(color: colors.shadow, blurRadius: 6, offset: const Offset(0, 2))],
-      ),
-      child: Center(child: Text(text, style: TextStyle(color: colors.text, fontSize: 28, height: 1))),
-    );
-  }
-}
-
-class _Popup extends StatelessWidget {
-  final List<String> items;
-  final int selected;
-  final KeyboardColors colors;
-  const _Popup(this.items, this.selected, this.colors);
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.popup,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [BoxShadow(color: colors.shadow, blurRadius: 8, offset: const Offset(0, 2))],
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: i == selected ? colors.accent : null,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  items[i],
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: i == selected ? colors.onAccent : colors.text,
-                    fontSize: items[i].length > 2 ? 13 : 20,
-                    height: 1,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }

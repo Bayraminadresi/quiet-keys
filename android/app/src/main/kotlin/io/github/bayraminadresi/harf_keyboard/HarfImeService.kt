@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
+import android.speech.SpeechRecognizer
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -33,6 +34,11 @@ class HarfImeService : InputMethodService() {
     private var container: FixedHeightFrame? = null
     private var flutterView: FlutterView? = null
     private var heightDp = 260
+    private var selStart = 0
+    private var selEnd = 0
+    private var swipeAnchor = -1
+    private var swipeText = ""
+    private lateinit var voice: VoiceInput
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
         channel.invokeMethod("prefs", KeyboardPrefs.toMap(p))
@@ -58,10 +64,21 @@ class HarfImeService : InputMethodService() {
             DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "keyboardMain")
         )
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        voice = VoiceInput(this, object : VoiceInput.Events {
+            override fun onLevel(level: Float) = channel.invokeMethod("voiceLevel", level.toDouble())
+            override fun onText(finalText: String, partial: String) =
+                channel.invokeMethod("voiceText", mapOf("final" to finalText, "partial" to partial))
+            override fun onDone(text: String) {
+                commitVoice(text)
+                channel.invokeMethod("voiceDone", mapOf("text" to text, "caps" to capsMode()))
+            }
+            override fun onError(code: String) = channel.invokeMethod("voiceError", code)
+        })
     }
 
     override fun onDestroy() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        voice.cancel()
         flutterView?.detachFromFlutterEngine()
         engine.destroy()
         super.onDestroy()
@@ -84,12 +101,15 @@ class HarfImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        selStart = info.initialSelStart.coerceAtLeast(0)
+        selEnd = info.initialSelEnd.coerceAtLeast(0)
         engine.lifecycleChannel.appIsResumed()
         channel.invokeMethod("start", editorMap(info))
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        voice.cancel()
         channel.invokeMethod("finish", null)
         engine.lifecycleChannel.appIsInactive()
     }
@@ -99,6 +119,8 @@ class HarfImeService : InputMethodService() {
         candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        selStart = newSelStart
+        selEnd = newSelEnd
         channel.invokeMethod("caps", capsMode())
     }
 
@@ -136,9 +158,38 @@ class HarfImeService : InputMethodService() {
                 enter()
                 return capsMode()
             }
-            "moveCursor" -> {
-                val k = if ((args as Int) < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-                sendDownUpKeyEvents(k)
+            "cursorH" -> {
+                val m = args as Map<*, *>
+                moveHorizontal(m["dir"] as Int, m["select"] == true)
+                return null
+            }
+            "cursorV" -> {
+                val m = args as Map<*, *>
+                moveVertical(m["dir"] as Int, m["select"] == true)
+                return null
+            }
+            "swipeDelete" -> {
+                swipeDelete(args as Int)
+                return null
+            }
+            "swipeDeleteEnd" -> {
+                val commit = args == true
+                if (swipeAnchor >= 0) {
+                    if (commit && selStart != selEnd) ic?.commitText("", 1) else ic?.setSelection(swipeAnchor, swipeAnchor)
+                }
+                swipeAnchor = -1
+                return capsMode()
+            }
+            "voiceStart" -> {
+                voice.start(args as String)
+                return null
+            }
+            "voiceStop" -> {
+                voice.stop()
+                return null
+            }
+            "voiceCancel" -> {
+                voice.cancel()
                 return null
             }
             "feedback" -> {
@@ -179,6 +230,90 @@ class HarfImeService : InputMethodService() {
             }
         }
         throw IllegalArgumentException("unknown method $method")
+    }
+
+    /** Moves the cursor one character (one code point) left or right; with [select], extends the selection. */
+    private fun moveHorizontal(dir: Int, select: Boolean) {
+        val ic = currentInputConnection ?: return
+        if (select) {
+            // Shift+arrow keeps the editor's own idea of which end of the selection moves.
+            sendShifted(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+            return
+        }
+        if (selStart != selEnd) {
+            val p = if (dir < 0) minOf(selStart, selEnd) else maxOf(selStart, selEnd)
+            setCursor(p)
+            return
+        }
+        if (dir < 0) {
+            val before = ic.getTextBeforeCursor(2, 0) ?: return
+            if (before.isEmpty()) return
+            val step = if (before.length == 2 && Character.isSurrogatePair(before[0], before[1])) 2 else 1
+            setCursor(selStart - step)
+        } else {
+            val after = ic.getTextAfterCursor(2, 0) ?: return
+            if (after.isEmpty()) return
+            val step = if (after.length == 2 && Character.isSurrogatePair(after[0], after[1])) 2 else 1
+            setCursor(selEnd + step)
+        }
+    }
+
+    private fun setCursor(p: Int) {
+        val pos = p.coerceAtLeast(0)
+        currentInputConnection?.setSelection(pos, pos)
+        selStart = pos
+        selEnd = pos
+    }
+
+    /** Line up/down; only in multi-line fields, where arrow keys cannot move focus out. */
+    private fun moveVertical(dir: Int, select: Boolean) {
+        val info = currentInputEditorInfo ?: return
+        if (info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE == 0) return
+        val code = if (dir < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+        if (select) sendShifted(code) else sendDownUpKeyEvents(code)
+    }
+
+    private fun sendShifted(code: Int) {
+        val ic = currentInputConnection ?: return
+        val t = android.os.SystemClock.uptimeMillis()
+        val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    /** Backspace swipe: selects the last [words] words before the cursor; swipeDeleteEnd deletes them. */
+    private fun swipeDelete(words: Int) {
+        val ic = currentInputConnection ?: return
+        if (swipeAnchor < 0) {
+            swipeAnchor = minOf(selStart, selEnd)
+            swipeText = ic.getTextBeforeCursor(2000, 0)?.toString() ?: ""
+        }
+        val text = swipeText
+        var i = text.length
+        repeat(words) {
+            while (i > 0 && text[i - 1].isWhitespace()) i--
+            while (i > 0 && !text[i - 1].isWhitespace()) i--
+        }
+        val start = swipeAnchor - (text.length - i)
+        ic.setSelection(start, swipeAnchor)
+        selStart = start
+        selEnd = swipeAnchor
+    }
+
+    /** Inserts dictated text with a space before it when needed, and a capital at a sentence start. */
+    private fun commitVoice(raw: String) {
+        val ic = currentInputConnection ?: return
+        var text = raw.trim()
+        if (text.isEmpty()) return
+        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        if (capsMode() != 0) {
+            val turkish = !prefs.getString("voiceLang", "tr-TR")!!.startsWith("en")
+            val first = text.substring(0, 1)
+            val up = if (turkish) first.uppercase(java.util.Locale.forLanguageTag("tr")) else first.uppercase()
+            text = up + text.substring(1)
+        }
+        if (before.isNotEmpty() && !before[0].isWhitespace()) text = " $text"
+        ic.commitText(text, 1)
     }
 
     private fun imePicker() {
@@ -247,6 +382,9 @@ class HarfImeService : InputMethodService() {
             cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
         return mapOf(
             "kind" to kind,
+            "multiLine" to multiLine,
+            "voiceReady" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && VoiceInput.hasPermission(this) &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)),
             "enter" to enterAction,
             "password" to password,
             "caps" to capsMode(),

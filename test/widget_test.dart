@@ -35,3 +35,4 @@ void main() {
     expect(Prefs(const {'layout': 'q', 'enabledLayouts': 'f'}).enabledLayouts, [KbLayout.f, KbLayout.q]);
   });
 }
+

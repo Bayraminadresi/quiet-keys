@@ -19,6 +19,10 @@ class AppBridge {
 
   static Future<void> openImeSettings() => _ch.invokeMethod('openImeSettings');
   static Future<void> showImePicker() => _ch.invokeMethod('showImePicker');
+  static Future<Map> voiceStatus(String lang) async => await _ch.invokeMethod<Map>('voiceStatus', {'lang': lang}) ?? const {};
+  static Future<bool> requestMic() async => await _ch.invokeMethod<bool>('requestMic') ?? false;
+  static Future<bool> downloadPack(String lang) async => await _ch.invokeMethod<bool>('downloadPack', {'lang': lang}) ?? false;
+  static Future<void> openAppSettings() => _ch.invokeMethod('openAppSettings');
 }
 
 class SettingsPage extends StatefulWidget {
@@ -33,18 +37,38 @@ class _SettingsPageState extends State<SettingsPage> {
   Prefs _p = const Prefs({});
   bool _enabled = false, _selected = false;
   Timer? _poll;
+  Map _voice = const {};
+  bool _micDenied = false;
+  late final AppLifecycleListener _life = AppLifecycleListener(onResume: _refreshVoice);
+  int _tick = 0;
 
   @override
   void initState() {
     super.initState();
     _load();
     // The system picker is a dialog, so lifecycle events miss it; a cheap poll keeps the steps current.
-    _poll = Timer.periodic(const Duration(seconds: 1), (_) => _refreshStatus());
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) {
+      _refreshStatus();
+      // While Android downloads the speech pack, check on it now and then.
+      if (_voice['pack'] == 'downloading' && ++_tick % 4 == 0) _refreshVoice();
+    });
+    _life;
+  }
+
+  void _micResult(bool ok) {
+    setState(() => _micDenied = !ok);
+    _refreshVoice();
+  }
+
+  Future<void> _refreshVoice() async {
+    final v = await AppBridge.voiceStatus(_p.voiceLang);
+    if (mounted) setState(() => _voice = v);
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _life.dispose();
     super.dispose();
   }
 
@@ -54,6 +78,7 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _p = p);
     widget.onPrefs(p);
     _refreshStatus();
+    _refreshVoice();
   }
 
   Future<void> _refreshStatus() async {
@@ -158,6 +183,8 @@ class _SettingsPageState extends State<SettingsPage> {
           SwitchListTile(title: Text(S.numberRow), subtitle: Text(S.numberRowBody), value: _p.numberRow, onChanged: (v) => _set(Prefs.keyNumberRow, v)),
           SwitchListTile(title: Text(S.autoCaps), subtitle: Text(S.autoCapsBody), value: _p.autoCaps, onChanged: (v) => _set(Prefs.keyAutoCaps, v)),
           SwitchListTile(title: Text(S.doubleSpace), subtitle: Text(S.doubleSpaceBody), value: _p.doubleSpace, onChanged: (v) => _set(Prefs.keyDoubleSpace, v)),
+          _Header(S.voice),
+          ..._voiceSection(),
           _Header(S.feedback),
           SwitchListTile(title: Text(S.vibrate), value: _p.vibrate, onChanged: (v) => _set(Prefs.keyVibrate, v)),
           SwitchListTile(title: Text(S.sound), value: _p.sound, onChanged: (v) => _set(Prefs.keySound, v)),
@@ -192,6 +219,68 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
+  }
+}
+
+extension on _SettingsPageState {
+  List<Widget> _voiceSection() {
+    final cs = Theme.of(context).colorScheme;
+    Widget note(String text) => ListTile(leading: Icon(Icons.info_outline, color: cs.error), title: Text(text));
+    final v = _voice;
+    final out = <Widget>[
+      Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(S.voiceBody, style: TextStyle(color: cs.onSurfaceVariant))),
+    ];
+    if (v.isEmpty) return out;
+    if (v['android'] != true) return out..add(note(S.needsAndroid12));
+    if (v['onDevice'] != true) return out..add(note(S.noOnDevice));
+    final mic = v['permission'] == true;
+    out.add(_Step(
+      n: 1,
+      title: S.mic,
+      body: S.micBody,
+      done: mic,
+      action: _micDenied ? S.openSettings : S.allow,
+      onTap: () async {
+        if (_micDenied) {
+          await AppBridge.openAppSettings();
+          return;
+        }
+        final ok = await AppBridge.requestMic();
+        if (!mounted) return;
+        _micResult(ok);
+      },
+    ));
+    final pack = v['pack'] as String? ?? 'unknown';
+    out.add(_Step(
+      n: 2,
+      title: '${S.pack} · ${_p.voiceLang.startsWith('en') ? 'English' : 'Türkçe'}',
+      body: switch (pack) {
+        'installed' => S.packInstalled,
+        'downloading' => S.packDownloading,
+        'available' => S.packAvailable,
+        'unsupported' => S.packUnsupported,
+        _ => S.packUnknown,
+      },
+      done: pack == 'installed',
+      action: S.download,
+      onTap: pack == 'available' || pack == 'unknown'
+          ? () async {
+              await AppBridge.downloadPack(_p.voiceLang);
+              await Future<void>.delayed(const Duration(seconds: 2));
+              _refreshVoice();
+            }
+          : null,
+    ));
+    out.add(_Segmented(
+      title: S.voiceLang,
+      value: _p.voiceLang,
+      options: const {'tr-TR': 'Türkçe', 'en-US': 'English'},
+      onChanged: (v) async {
+        await _set(Prefs.keyVoiceLang, v);
+        _refreshVoice();
+      },
+    ));
+    return out;
   }
 }
 

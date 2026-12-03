@@ -15,6 +15,7 @@ class Prefs {
   static const keyTheme = 'theme';
   static const keyKeyHeight = 'keyHeight';
   static const keyLang = 'lang';
+  static const keyVoiceLang = 'voiceLang';
 
   bool _b(String k, bool d) => raw[k] is bool ? raw[k] as bool : d;
   String _s(String k, String d) => raw[k] is String ? raw[k] as String : d;
@@ -43,6 +44,9 @@ class Prefs {
 
   /// en | tr
   String get lang => _s(keyLang, 'en');
+
+  /// tr-TR | en-US
+  String get voiceLang => _s(keyVoiceLang, 'tr-TR');
 
   double get keyHeightDp => switch (keyHeight) { 's' => 44, 'l' => 58, _ => 51 };
 

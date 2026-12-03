@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 const harfAccent = Color(0xFF2F6FDE);
 
 class KeyboardColors {
-  final Color background, key, special, text, subtle, accent, onAccent, active, popup, shadow, pressedTint;
+  final Color background, key, special, text, subtle, accent, onAccent, active, popup, shadow, pressedTint, trackpad;
 
   const KeyboardColors({
     required this.background,
@@ -18,6 +18,7 @@ class KeyboardColors {
     required this.popup,
     required this.shadow,
     required this.pressedTint,
+    required this.trackpad,
   });
 
   static const light = KeyboardColors(
@@ -32,6 +33,7 @@ class KeyboardColors {
     popup: Color(0xFFFFFFFF),
     shadow: Color(0x33000000),
     pressedTint: Color(0xFF8A929C),
+    trackpad: Color(0xFFD8DBE0),
   );
 
   static const dark = KeyboardColors(
@@ -46,5 +48,6 @@ class KeyboardColors {
     popup: Color(0xFF45494F),
     shadow: Color(0x66000000),
     pressedTint: Color(0xFFB0B6BE),
+    trackpad: Color(0xFF222428),
   );
 }

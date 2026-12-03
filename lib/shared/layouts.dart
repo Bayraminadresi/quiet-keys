@@ -7,7 +7,7 @@ KbLayout layoutFromName(String? s) =>
     KbLayout.values.firstWhere((l) => l.name == s, orElse: () => KbLayout.f);
 
 /// What a key does.
-enum KeyKind { char, shift, delete, space, enter, symbols, letters, symbols2, layout, digit }
+enum KeyKind { char, shift, delete, space, enter, symbols, letters, symbols2, layout, digit, comma }
 
 class KeyDef {
   final KeyKind kind;
@@ -24,7 +24,7 @@ class KeyDef {
   const KeyDef(this.text, {this.alts = const [], this.width = 1, this.kind = KeyKind.char});
   const KeyDef.special(this.kind, {this.width = 1.5, this.text = '', this.alts = const []});
 
-  bool get isChar => kind == KeyKind.char || kind == KeyKind.digit;
+  bool get isChar => kind == KeyKind.char || kind == KeyKind.digit || kind == KeyKind.comma;
 }
 
 class KeyboardLayout {

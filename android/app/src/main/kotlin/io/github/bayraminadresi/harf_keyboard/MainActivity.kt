@@ -1,6 +1,9 @@
 package io.github.bayraminadresi.harf_keyboard
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import io.flutter.embedding.android.FlutterActivity
@@ -24,12 +27,32 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success(null)
                 }
+                "voiceStatus" -> VoiceInput.status(this, call.argument<String>("lang") ?: "tr-TR") { result.success(it) }
+                "requestMic" -> {
+                    pendingMic = result
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7)
+                }
+                "downloadPack" -> result.success(VoiceInput.downloadPack(this, call.argument<String>("lang") ?: "tr-TR"))
+                "openAppSettings" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                    result.success(null)
+                }
                 "showImePicker" -> {
                     (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
                     result.success(null)
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private var pendingMic: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7) {
+            pendingMic?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            pendingMic = null
         }
     }
 

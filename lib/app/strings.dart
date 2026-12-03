@@ -4,7 +4,7 @@ class S {
   static String _t(String en, String tr) => lang == 'tr' ? tr : en;
 
   static const appName = 'Harf';
-  static const appVersion = '1.0.0';
+  static const appVersion = '1.1.0';
   static const license = 'MIT';
 
   static String get tagline => _t('Turkish F and Q keyboard', 'Türkçe F ve Q klavye');
@@ -50,14 +50,37 @@ class S {
 
   static String get tips => _t('Tips', 'İpuçları');
   static String get tipsBody => _t(
-        '• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Slide on space to move the cursor\n• Hold space or 🌐 to pick another keyboard',
-        '• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• İmleci taşımak için boşlukta kaydır\n• Başka klavye seçmek için boşluğa ya da 🌐 tuşuna basılı tut',
+        '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the comma key to type by voice\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold 🌐 to pick another keyboard',
+        '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Sesle yazmak için virgül tuşuna basılı tut\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Başka klavye seçmek için 🌐 tuşuna basılı tut',
       );
+
+  static String get voice => _t('Voice typing', 'Sesle yazma');
+  static String get voiceBody => _t(
+        'Hold the comma key and speak. Your speech is turned into text on the phone by Android\'s on-device recognizer; nothing is sent anywhere.',
+        'Virgül tuşuna basılı tut ve konuş. Konuşman Android\'in cihaz üstü tanıyıcısıyla telefonda metne çevrilir; hiçbir yere gönderilmez.',
+      );
+  static String get mic => _t('Microphone', 'Mikrofon');
+  static String get micBody => _t('Needed to hear you while you dictate.', 'Sesle yazarken seni duymak için gerekli.');
+  static String get allow => _t('Allow', 'İzin ver');
+  static String get openSettings => _t('Settings', 'Ayarlar');
+  static String get pack => _t('Offline speech pack', 'Çevrimdışı ses paketi');
+  static String get packInstalled => _t('Installed on this phone.', 'Bu telefonda yüklü.');
+  static String get packDownloading => _t('Android is downloading it…', 'Android indiriyor…');
+  static String get packAvailable => _t('Android downloads it once. Harf itself never goes online.', 'Android bir kez indirir. Harf\'in kendisi hiç internete çıkmaz.');
+  static String get packUnknown => _t('Android could not tell. Try voice typing; if it asks for a pack, download it here.', 'Android bilgi vermedi. Sesle yazmayı dene; paket isterse buradan indir.');
+  static String get packUnsupported => _t('This phone\'s recognizer has no offline pack for this language.', 'Bu telefonun tanıyıcısında bu dil için çevrimdışı paket yok.');
+  static String get download => _t('Download', 'İndir');
+  static String get needsAndroid12 => _t('Voice typing needs Android 12 or newer.', 'Sesle yazma için Android 12 veya üstü gerekir.');
+  static String get noOnDevice => _t(
+        'This phone has no on-device speech recognizer. Updating "Speech Services by Google" from the Play Store usually adds it.',
+        'Bu telefonda cihaz üstü ses tanıyıcı yok. Play Store\'dan "Speech Services by Google" uygulamasını güncellemek genelde ekler.',
+      );
+  static String get voiceLang => _t('Voice language', 'Konuşma dili');
 
   static String get privacy => _t('Privacy', 'Gizlilik');
   static String get privacyBody => _t(
-        'Harf has no internet permission. It does not save, learn from or send anything you type.',
-        'Harf\'in internet izni yok. Yazdığın hiçbir şeyi kaydetmez, öğrenmez, göndermez.',
+        'Harf has no internet permission. It does not save, learn from or send anything you type or say.',
+        'Harf\'in internet izni yok. Yazdığın ya da söylediğin hiçbir şeyi kaydetmez, öğrenmez, göndermez.',
       );
   static String get about => _t('Version', 'Sürüm');
 }
