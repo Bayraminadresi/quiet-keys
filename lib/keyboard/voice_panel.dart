@@ -23,8 +23,9 @@ class VoiceState {
   void addLevel(double v) => level.value = v.clamp(0.0, 1.0);
 }
 
-/// Recording view: live words at the top, a waveform in the middle that follows how loud
-/// you speak, cancel on the left and done on the right. Takes the whole keyboard area.
+/// Recording view: a soft blue glow rises from the bottom of the keyboard and swells as you
+/// speak; thin white lines in the middle ripple outwards with each syllable. Live words at
+/// the top, cancel on the left and done on the right.
 class VoicePanel extends StatefulWidget {
   final VoiceState state;
   final KeyboardColors colors;
@@ -63,7 +64,11 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
     _ticker = createTicker((elapsed) {
       final phase = widget.state.phase;
       final listening = phase == VoicePhase.listening;
-      _wave.step(elapsed, listening ? widget.state.level.value : 0, listening || phase == VoicePhase.finishing);
+      _wave.step(
+        elapsed,
+        listening ? widget.state.level.value : 0,
+        listening || phase == VoicePhase.finishing,
+      );
     })
       ..start();
   }
@@ -87,90 +92,123 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
     final c = widget.colors;
     final t = widget.t;
     final live = st.phase == VoicePhase.listening || st.phase == VoicePhase.finishing;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-      child: Column(
-        children: [
-          Expanded(
-            child: live
-                ? _Transcript(st, c, t('Speak now…', 'Konuşabilirsin…'))
-                : Center(
-                    child: Text(
-                      st.message,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
-                    ),
-                  ),
-          ),
-          if (live)
-            SizedBox(
-              height: 72,
-              child: RepaintBoundary(
-                child: CustomPaint(size: Size.infinite, painter: _WavePainter(_wave, c.accent)),
-              ),
-            ),
-          const SizedBox(height: 6),
-          Row(
+    final dark = c.background.computeLuminance() < 0.2;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // The glow lives behind everything and fades in and out on its own.
+        RepaintBoundary(
+          child: ClipRect(child: CustomPaint(painter: _GlowPainter(_wave, dark))),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Column(
             children: [
-              _RoundButton(icon: Icons.close, color: c.special, fg: c.text, onTap: widget.onCancel),
               Expanded(
-                child: Center(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    child: switch (st.phase) {
-                      VoicePhase.listening => Text(
-                          _elapsed,
-                          key: const ValueKey('clock'),
-                          style: TextStyle(color: c.subtle, fontSize: 15, fontFeatures: const [FontFeature.tabularFigures()]),
+                child: live
+                    ? _Transcript(st, c, t('Speak now…', 'Konuşabilirsin…'))
+                    : Center(
+                        child: Text(
+                          st.message,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
                         ),
-                      VoicePhase.finishing => Text(
-                          t('Finishing…', 'Bitiriliyor…'),
-                          key: const ValueKey('fin'),
-                          style: TextStyle(color: c.subtle, fontSize: 15),
-                        ),
-                      VoicePhase.error => TextButton(
-                          key: const ValueKey('retry'),
-                          onPressed: widget.onRetry,
-                          style: TextButton.styleFrom(foregroundColor: c.accent),
-                          child: Text(t('Try again', 'Tekrar dene')),
-                        ),
-                      VoicePhase.setup => TextButton(
-                          key: const ValueKey('setup'),
-                          onPressed: widget.onOpenSettings,
-                          style: TextButton.styleFrom(foregroundColor: c.accent),
-                          child: Text(t('Open Quiet Keys', 'Quiet Keys\'i aç')),
-                        ),
-                    },
-                  ),
-                ),
+                      ),
               ),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
-                child: switch (st.phase) {
-                  VoicePhase.finishing => SizedBox(
-                      key: const ValueKey('spin'),
-                      width: 52,
-                      height: 52,
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: CircularProgressIndicator(strokeWidth: 2.5, color: c.accent),
+              if (live)
+                SizedBox(
+                  height: 18,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Text(
+                      st.phase == VoicePhase.finishing
+                          ? t('Recognizing…', 'Tanınıyor…')
+                          : t('Tap ✓ to insert, ✕ to cancel', 'Eklemek için ✓, iptal için ✕'),
+                      key: ValueKey(st.phase),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 12.5,
                       ),
                     ),
-                  VoicePhase.listening => _RoundButton(
-                      key: const ValueKey('done'),
-                      icon: Icons.check,
-                      color: c.accent,
-                      fg: c.onAccent,
-                      onTap: widget.onDone,
+                  ),
+                ),
+              if (live)
+                SizedBox(
+                  height: 46,
+                  child: RepaintBoundary(
+                    child: CustomPaint(size: Size.infinite, painter: _LinesPainter(_wave)),
+                  ),
+                ),
+              Row(
+                children: [
+                  live
+                      ? _RoundButton(
+                          icon: Icons.close,
+                          color: Colors.white.withValues(alpha: 0.22),
+                          fg: Colors.white,
+                          onTap: widget.onCancel,
+                        )
+                      : _RoundButton(icon: Icons.close, color: c.special, fg: c.text, onTap: widget.onCancel),
+                  Expanded(
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: switch (st.phase) {
+                          VoicePhase.listening => Text(
+                              _elapsed,
+                              key: const ValueKey('clock'),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                fontSize: 15,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          VoicePhase.finishing => const SizedBox(key: ValueKey('fin')),
+                          VoicePhase.error => TextButton(
+                              key: const ValueKey('retry'),
+                              onPressed: widget.onRetry,
+                              style: TextButton.styleFrom(foregroundColor: c.accent),
+                              child: Text(t('Try again', 'Tekrar dene')),
+                            ),
+                          VoicePhase.setup => TextButton(
+                              key: const ValueKey('setup'),
+                              onPressed: widget.onOpenSettings,
+                              style: TextButton.styleFrom(foregroundColor: c.accent),
+                              child: Text(t('Open Quiet Keys', "Quiet Keys'i aç")),
+                            ),
+                        },
+                      ),
                     ),
-                  _ => const SizedBox(key: ValueKey('none'), width: 52),
-                },
+                  ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+                    child: switch (st.phase) {
+                      VoicePhase.finishing => const SizedBox(
+                          key: ValueKey('spin'),
+                          width: 52,
+                          height: 52,
+                          child: Padding(
+                            padding: EdgeInsets.all(14),
+                            child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                          ),
+                        ),
+                      VoicePhase.listening => _RoundButton(
+                          key: const ValueKey('done'),
+                          icon: Icons.check,
+                          color: Colors.white,
+                          fg: _GlowPainter.deep,
+                          onTap: widget.onDone,
+                        ),
+                      _ => const SizedBox(key: ValueKey('none'), width: 52),
+                    },
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -185,7 +223,7 @@ class _Transcript extends StatelessWidget {
   Widget build(BuildContext context) {
     final empty = st.finalText.isEmpty && st.partial.trim().isEmpty;
     return Align(
-      alignment: Alignment.bottomLeft,
+      alignment: Alignment.topLeft,
       child: SingleChildScrollView(
         reverse: true,
         child: AnimatedSwitcher(
@@ -219,7 +257,8 @@ class _RoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
           width: 52,
           height: 52,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
@@ -228,60 +267,144 @@ class _RoundButton extends StatelessWidget {
       );
 }
 
-/// The waveform's motion, stepped every frame: follows loudness quickly when it rises and
-/// slowly when it falls, so it reacts to each syllable without flickering.
+/// The motion, stepped every frame.
+///
+/// [loud] follows the microphone quickly up and slowly down. [history] keeps recent loudness
+/// samples: the newest sits in the middle of the lines and older ones drift outwards, so each
+/// syllable ripples to both sides. [swell] is a slower copy of [loud] that lifts the glow.
 class _WaveModel extends ChangeNotifier {
+  static const _sampleEvery = 0.045; // seconds between history samples
+  static const historyLength = 40;
+
   double loud = 0;
+  double swell = 0;
   double time = 0;
 
-  /// 0 → 1 as the panel opens (bars grow out of the line), back to 0 when nothing is live.
+  /// 0 → 1 as the panel opens (the glow rises), back to 0 when nothing is live.
   double presence = 0;
+
+  final history = List<double>.filled(historyLength, 0);
+
+  /// 0..1 between the last history sample and the next: lets the ripple glide, not step.
+  double phase = 0;
+
+  final _rand = math.Random(7);
   Duration _last = Duration.zero;
+  double _sinceSample = 0;
 
   void step(Duration elapsed, double target, bool live) {
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 0.05);
     _last = elapsed;
     time += dt;
-    final k = target > loud ? 18.0 : 5.0;
+    final k = target > loud ? 20.0 : 6.0;
     loud += (target - loud) * (1 - math.exp(-k * dt));
-    presence += ((live ? 1.0 : 0.0) - presence) * (1 - math.exp(-9 * dt));
+    swell += (loud - swell) * (1 - math.exp(-3.5 * dt));
+    presence += ((live ? 1.0 : 0.0) - presence) * (1 - math.exp(-6 * dt));
+    _sinceSample += dt;
+    while (_sinceSample >= _sampleEvery) {
+      _sinceSample -= _sampleEvery;
+      for (var i = historyLength - 1; i > 0; i--) {
+        history[i] = history[i - 1];
+      }
+      // Speech is uneven: each sample gets its own share of the current loudness.
+      history[0] = loud * (0.35 + 0.65 * _rand.nextDouble());
+    }
+    phase = _sinceSample / _sampleEvery;
     notifyListeners();
+  }
+
+  /// Loudness at a distance (in samples, may be fractional) from the middle.
+  double at(double d) {
+    final p = d - phase;
+    if (p <= 0) return history[0] * (1 + p).clamp(0.0, 1.0);
+    final i = p.floor();
+    if (i >= historyLength - 1) return 0;
+    final f = p - i;
+    return history[i] * (1 - f) + history[i + 1] * f;
   }
 }
 
-/// Bars mirrored around the centre: the middle ones reach highest, each wobbles a little on
-/// its own phase, and in silence they settle into small breathing dots.
-class _WavePainter extends CustomPainter {
+/// A large blurred dome of blue light rising from below the keyboard. It breathes slowly on
+/// its own, drifts a little from side to side, and climbs higher while you speak.
+class _GlowPainter extends CustomPainter {
+  static const deep = Color(0xFF3D7BFF);
+  static const light = Color(0xFF8FB8FF);
+
   final _WaveModel m;
-  final Color color;
-  _WavePainter(this.m, this.color) : super(repaint: m);
+  final bool dark;
+  _GlowPainter(this.m, this.dark) : super(repaint: m);
 
   @override
   void paint(Canvas canvas, Size size) {
-    const barW = 4.0, gap = 4.0;
-    final count = math.min(41, ((size.width * 0.8) / (barW + gap)).floor() | 1);
+    final p = m.presence;
+    if (p < 0.01) return;
+    final w = size.width, h = size.height;
+    final t = m.time;
+    final breathe = math.sin(t * 1.3) * 0.03;
+    // How far up the dome reaches, as a share of the height: rises in when opening,
+    // then lifts with the voice.
+    final reach = (0.62 + 0.22 * m.swell + breathe) * Curves.easeOutCubic.transform(p.clamp(0.0, 1.0));
+    final top = h * (1 - reach);
+    final rx = w * 0.85;
+    final ry = h - top + h * 0.35;
+    final cx = w / 2 + math.sin(t * 0.6) * w * 0.04;
+    final cy = top + ry;
+    final blur = MaskFilter.blur(BlurStyle.normal, h * 0.14);
+    final alpha = p.clamp(0.0, 1.0) * (dark ? 0.95 : 1.0);
+
+    // Wide soft outer light.
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx, cy), width: rx * 2.2, height: ry * 2),
+      Paint()
+        ..color = light.withValues(alpha: 0.75 * alpha)
+        ..maskFilter = blur,
+    );
+    // Deeper core, drifting the other way, swelling with the voice.
+    final cx2 = w / 2 - math.sin(t * 0.8 + 1) * w * 0.06;
+    final core = 0.78 + 0.12 * m.swell;
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx2, cy + ry * 0.12), width: rx * 2 * core, height: ry * 1.9 * core),
+      Paint()
+        ..color = deep.withValues(alpha: 0.9 * alpha)
+        ..maskFilter = blur,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter old) => old.m != m || old.dark != dark;
+}
+
+/// Thin white lines around the centre: dots at rest, rippling outwards as you speak, fading
+/// towards both ends.
+class _LinesPainter extends CustomPainter {
+  final _WaveModel m;
+  _LinesPainter(this.m) : super(repaint: m);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const barW = 2.0, gap = 4.5;
+    final half = math.min(_WaveModel.historyLength - 2, ((size.width * 0.62) / (barW + gap) / 2).floor());
     final mid = size.height / 2;
-    final center = (count - 1) / 2;
-    final left = size.width / 2 - center * (barW + gap);
+    final cx = size.width / 2;
     final p = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = barW;
-    final t = m.time;
-    for (var i = 0; i < count; i++) {
-      final d = (i - center) / (center + 1);
-      final envelope = math.exp(-d * d * 3.2);
-      final wobble = 0.55 + 0.45 * math.sin(t * 9 + i * 1.7) * math.cos(t * 4.3 + i * 0.6);
-      final breathe = 0.5 + 0.5 * math.sin(t * 2.4 - i * 0.35);
-      final idle = 4 + 3 * breathe * envelope;
-      final voice = m.loud * envelope * wobble * (size.height - 8);
-      final h = (idle + voice) * m.presence;
-      if (h < 0.5) continue;
-      p.color = color.withValues(alpha: (0.35 + 0.65 * envelope) * m.presence.clamp(0.0, 1.0));
-      final x = left + i * (barW + gap);
-      canvas.drawLine(Offset(x, mid - h / 2), Offset(x, mid + h / 2), p);
+    final presence = m.presence.clamp(0.0, 1.0);
+    for (var i = -half; i <= half; i++) {
+      final d = i.abs().toDouble();
+      final edge = d / (half + 1);
+      final fade = 1 - edge * edge;
+      final shimmer = 0.75 + 0.25 * math.sin(m.time * 7 + i * 1.3);
+      // A gentle curve so quieter speech still shows clearly.
+      final v = math.pow(m.at(d), 0.75) * shimmer * (1 - edge * 0.5);
+      final hgt = (2.5 + v * (size.height - 4)) * presence;
+      if (hgt < 0.5) continue;
+      p.color = Colors.white.withValues(alpha: (0.35 + 0.6 * fade) * presence);
+      final x = cx + i * (barW + gap);
+      canvas.drawLine(Offset(x, mid - hgt / 2), Offset(x, mid + hgt / 2), p);
     }
   }
 
   @override
-  bool shouldRepaint(_WavePainter old) => old.color != color || old.m != m;
+  bool shouldRepaint(_LinesPainter old) => old.m != m;
 }
