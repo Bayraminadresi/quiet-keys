@@ -123,7 +123,7 @@ object TextTools {
         val commands = if (turkish) TR_COMMANDS else EN_COMMANDS
         var s = " $text "
         for ((phrase, mark) in commands) {
-            val re = Regex("(?i)(?<=\\s)" + Regex.escape(phrase) + "(?=[\\s.,!?;:]|$)")
+            val re = Regex("(?iu)(?<=\\s)" + Regex.escape(phrase) + "(?=[\\s.,!?;:]|$)")
             s = re.replace(s) { "\u0000$mark\u0000" }
         }
         // Attach marks: no space before them; one space after (none after a line break).

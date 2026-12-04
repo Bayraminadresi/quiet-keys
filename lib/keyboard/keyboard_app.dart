@@ -82,15 +82,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
   bool _lastWasSpace = false;
   double _sentHeight = -1;
 
-  /// Suggestion strip: allowed in this field, and the words to show (best first).
-  bool _suggestField = false;
-
-
   /// Hold-to-talk: the finger that opened voice typing and is still down. Lifting it
   /// inserts the words; sliding it up arms cancel, sliding back down disarms it.
   int? _holdPointer;
   double? _holdY;
   DateTime _holdAt = DateTime.now();
+  /// Suggestion strip: the words to show (best first).
   List<String> _suggestions = const [];
   static const _stripH = 42.0;
 
@@ -125,7 +122,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _canSwitch = m['canSwitch'] as bool;
           _multiLine = m['multiLine'] as bool;
           _voiceReady = m['voiceReady'] as bool;
-          _suggestField = m['suggest'] == true;
           _suggestions = const [];
           _page = _Page.letters;
           _lastWasSpace = false;
@@ -871,7 +867,9 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final navInset = MediaQuery.viewPaddingOf(context).bottom;
     const topPad = 6.0;
     final bottomPad = 6.0 + navInset;
-    final strip = _prefs.suggest && _suggestField && _kind == 'text'
+    // The strip also holds the emoji and clipboard buttons, so it stays in every typing field;
+    // without suggestions its word slots are simply empty.
+    final strip = !_password && (_kind == 'text' || _kind == 'email' || _kind == 'url')
         ? _stripH
         : 0.0;
     final keysHeight = rows.length * keyH + topPad + bottomPad;

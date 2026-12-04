@@ -87,6 +87,8 @@ class MainActivity : FlutterActivity() {
      * app's own external files folder and writes the text to the log (tag QuietKeysVoice).
      */
     private fun voiceSelfTest(intent: Intent?) {
+        // Only in debug builds: release builds ignore it.
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
         val lang = intent?.getStringExtra("voiceSelfTest") ?: return
         val file = java.io.File(getExternalFilesDir(null), "voice_test.pcm")
         if (!file.exists()) return

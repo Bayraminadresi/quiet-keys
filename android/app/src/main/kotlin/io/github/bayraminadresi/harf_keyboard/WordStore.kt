@@ -266,17 +266,22 @@ object WordStore {
         dict(context, lang).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
         if (lang == "tr") dict(context, other).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
         if (k.length < 4) return null
-        var best: String? = null
-        var bestScore = Int.MIN_VALUE
         val main = dict(context, lang)
         val second = dict(context, other)
+        // A known Turkish word with a suffix ("arabam", "evdeki") is not a slip: the lists
+        // only hold base forms, so leave it as typed.
+        if (lang == "tr" && hasKnownStem(k, main)) return null
+        var best: String? = null
+        var bestScore = Int.MIN_VALUE
         for (c in edits1(k)) {
             // Keep the first letter: slips there are rare, and changing it changes the word too much.
             if (c.isEmpty() || fold(c.substring(0, 1)) != f.substring(0, 1) || Blocklist.isBlocked(c)) continue
+            // Cutting or adding an ending ("evden" → "evde") changes the meaning, not a slip.
+            if (k.startsWith(c) || c.startsWith(k)) continue
+            // Slips are fixed within the typing language only ("evden" must not become "even").
             val score = when {
                 counts.containsKey(c) -> 1_000_000 + (counts[c] ?: 0)
                 main.rank.containsKey(c) -> 500_000 - main.rank[c]!!
-                second.rank.containsKey(c) -> 100_000 - second.rank[c]!!
                 else -> continue
             }
             if (score > bestScore) {
@@ -285,6 +290,20 @@ object WordStore {
             }
         }
         return best?.let { forms[it] ?: main.shown[it] ?: second.shown[it] ?: it }
+    }
+
+    private val SUFFIXES = ("m n e a i ı u ü de da te ta den dan ten tan ler lar im ım um üm in ın un ün " +
+        "le la ki yi yı yu yü ye ya nin nın nun nün mi mı mu mü dir dır dur dür miş mış muş müş " +
+        "di dı du dü ti tı tu tü yim yım sin sın iz ız uz üz niz nız miz mız lık lik luk lük " +
+        "ce ca çe ça si sı su sü").split(' ').toHashSet()
+
+    /** The word is a known word (three letters or more, typed before or listed) plus a common ending. */
+    private fun hasKnownStem(k: String, main: Dict): Boolean {
+        for (i in 3 until k.length) {
+            val stem = k.substring(0, i)
+            if (k.substring(i) in SUFFIXES && (counts.containsKey(stem) || main.rank.containsKey(stem))) return true
+        }
+        return false
     }
 
     /** Letters, with an apostrophe inside for Turkish suffixes ("Ali'nin"); 2 to 32 long. */
