@@ -311,7 +311,7 @@ class _WaveModel extends ChangeNotifier {
     time += dt;
     final k = target > loud ? 20.0 : 6.0;
     loud += (target - loud) * (1 - math.exp(-k * dt));
-    swell += (loud - swell) * (1 - math.exp(-3.5 * dt));
+    swell += (loud - swell) * (1 - math.exp(-7 * dt));
     presence += ((live ? 1.0 : 0.0) - presence) * (1 - math.exp(-6 * dt));
     red += ((armed ? 1.0 : 0.0) - red) * (1 - math.exp(-10 * dt));
     _sinceSample += dt;
@@ -338,13 +338,29 @@ class _WaveModel extends ChangeNotifier {
   }
 }
 
-/// A large blurred dome of blue light rising from below the keyboard. It breathes slowly on
-/// its own, drifts a little from side to side, and climbs higher while you speak.
+/// Blurred blue light rising from below the keyboard, made of several soft blobs that each
+/// drift sideways and bob up and down at their own pace. Together their tops form a wavy edge
+/// that keeps changing, light and deep patches swirl inside, and the whole glow jumps up with
+/// each loud syllable.
 class _GlowPainter extends CustomPainter {
   static const deep = Color(0xFF3D7BFF);
   static const light = Color(0xFF8FB8FF);
+  static const pale = Color(0xFFC9DCFF);
   static const redDeep = Color(0xFFFF6B6B);
   static const redLight = Color(0xFFFFB0A8);
+  static const redPale = Color(0xFFFFD6D0);
+
+  /// Each blob: base x (0..1 of width), sideways range, sideways speed, bob speed, phase,
+  /// size, tone (0 = pale, 1 = light, 2 = deep).
+  static const _blobs = [
+    (0.50, 0.10, 0.35, 0.9, 0.0, 1.25, 1),
+    (0.18, 0.16, 0.55, 1.4, 1.7, 0.80, 2),
+    (0.82, 0.16, 0.48, 1.2, 3.1, 0.80, 2),
+    (0.35, 0.22, 0.80, 1.9, 4.4, 0.62, 1),
+    (0.68, 0.22, 0.72, 2.2, 0.9, 0.60, 1),
+    (0.50, 0.30, 0.95, 1.6, 2.6, 0.45, 0),
+    (0.25, 0.25, 1.10, 2.5, 5.2, 0.40, 0),
+  ];
 
   final _WaveModel m;
   final bool dark;
@@ -356,34 +372,43 @@ class _GlowPainter extends CustomPainter {
     if (p < 0.01) return;
     final w = size.width, h = size.height;
     final t = m.time;
-    final breathe = math.sin(t * 1.3) * 0.03;
-    // How far up the dome reaches, as a share of the height: rises in when opening,
-    // then lifts with the voice.
-    final reach = (0.62 + 0.22 * m.swell + breathe) * Curves.easeOutCubic.transform(p.clamp(0.0, 1.0));
-    final top = h * (1 - reach);
-    final rx = w * 0.85;
-    final ry = h - top + h * 0.35;
-    final cx = w / 2 + math.sin(t * 0.6) * w * 0.04;
-    final cy = top + ry;
-    final blur = MaskFilter.blur(BlurStyle.normal, h * 0.14);
+    final rise = Curves.easeOutCubic.transform(p.clamp(0.0, 1.0));
     final alpha = p.clamp(0.0, 1.0) * (dark ? 0.95 : 1.0);
+    final tones = [
+      Color.lerp(pale, redPale, m.red)!,
+      Color.lerp(light, redLight, m.red)!,
+      Color.lerp(deep, redDeep, m.red)!,
+    ];
+    final blur = MaskFilter.blur(BlurStyle.normal, h * 0.10);
 
-    // Wide soft outer light.
+    // A wide base so the bottom is always filled, breathing slowly.
+    final baseReach = (0.4 + 0.05 * math.sin(t * 1.1) + 0.18 * m.swell) * rise;
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(cx, cy), width: rx * 2.2, height: ry * 2),
+      Rect.fromCenter(
+        center: Offset(w / 2, h * (1 - baseReach) + h * 0.9),
+        width: w * 1.9,
+        height: h * 1.8,
+      ),
       Paint()
-        ..color = Color.lerp(light, redLight, m.red)!.withValues(alpha: 0.75 * alpha)
+        ..color = tones[1].withValues(alpha: 0.8 * alpha)
         ..maskFilter = blur,
     );
-    // Deeper core, drifting the other way, swelling with the voice.
-    final cx2 = w / 2 - math.sin(t * 0.8 + 1) * w * 0.06;
-    final core = 0.78 + 0.12 * m.swell;
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(cx2, cy + ry * 0.12), width: rx * 2 * core, height: ry * 1.9 * core),
-      Paint()
-        ..color = Color.lerp(deep, redDeep, m.red)!.withValues(alpha: 0.9 * alpha)
-        ..maskFilter = blur,
-    );
+
+    for (final (bx, range, sway, bob, ph, sz, tone) in _blobs) {
+      final cx = w * (bx + range * math.sin(t * sway + ph));
+      // Each blob bobs on its own and also jumps with the voice, the small ones more.
+      final lift = 0.07 * math.sin(t * bob + ph * 1.3) + (0.45 / sz) * 0.3 * m.swell + 0.08 * m.loud;
+      final reach = (0.28 + 0.14 * sz + lift) * rise;
+      final rw = w * 0.55 * sz * (1 + 0.08 * math.sin(t * bob * 0.7 + ph));
+      final rh = h * 0.6 * sz;
+      final top = h * (1 - reach);
+      canvas.drawOval(
+        Rect.fromLTWH(cx - rw, top, rw * 2, rh * 2),
+        Paint()
+          ..color = tones[tone].withValues(alpha: (tone == 0 ? 0.55 : 0.75) * alpha)
+          ..maskFilter = blur,
+      );
+    }
   }
 
   @override
