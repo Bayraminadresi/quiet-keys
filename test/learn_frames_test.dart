@@ -1,5 +1,5 @@
-// Renders frames of the intro's word-learning page for a visual check.
-// Run on demand: flutter test test/learn_frames_test.dart --dart-define=LEARN_OUT=<dir>
+// Renders frames of an intro page (default: word learning) for a visual check.
+// Run on demand: flutter test test/learn_frames_test.dart --dart-define=LEARN_OUT=<dir> [--dart-define=PAGE=<n>]
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +10,7 @@ import 'package:harf_keyboard/app/strings.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _out = String.fromEnvironment('LEARN_OUT');
+const _page = int.fromEnvironment('PAGE', defaultValue: 3);
 
 void main() {
   testWidgets('learn frames', (tester) async {
@@ -19,7 +20,7 @@ void main() {
     S.lang = 'tr';
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(home: IntroPage(onDone: () {}))));
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < _page; i++) {
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2)).catchError((_) => 0);
     }

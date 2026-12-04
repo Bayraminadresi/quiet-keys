@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../keyboard/keyboard_theme.dart';
+import '../keyboard/voice_panel.dart';
+import '../shared/layouts.dart';
+import '../shared/prefs.dart';
 import 'settings_page.dart' show AppBridge;
 import 'strings.dart';
 import 'tour_kit.dart';
@@ -18,6 +21,35 @@ class IntroPage extends StatefulWidget {
 }
 
 class _IntroPageState extends State<IntroPage> {
+  KbLayout _layout = KbLayout.f;
+  List<KbLayout> _enabled = KbLayout.values;
+
+  @override
+  void initState() {
+    super.initState();
+    AppBridge.prefs().then((p) {
+      if (mounted) {
+        setState(() {
+          _layout = p.layout;
+          _enabled = p.enabledLayouts;
+        });
+      }
+    }).catchError((_) {});
+  }
+
+  /// The layout picked in the tour becomes the keyboard's layout (and stays offered on ?123).
+  Future<void> _setLayout(KbLayout l) async {
+    setState(() => _layout = l);
+    await AppBridge.set(Prefs.keyLayout, l.name);
+    if (!_enabled.contains(l)) {
+      _enabled = [..._enabled, l];
+      await AppBridge.set(
+        Prefs.keyEnabled,
+        [for (final x in KbLayout.values) if (_enabled.contains(x)) x.name].join(','),
+      );
+    }
+  }
+
   Future<void> _setLang(String l) async {
     S.setLang(l);
     setState(() {});
@@ -50,6 +82,15 @@ class _IntroPageState extends State<IntroPage> {
           art: const _LayoutsArt(),
           title: S.tourLayoutsTitle,
           text: S.tourLayoutsText,
+          extra: TourLanguageChoice<KbLayout>(
+            value: _layout,
+            options: [
+              (KbLayout.f, 'Türkçe F'),
+              (KbLayout.trq, 'Türkçe Q'),
+              (KbLayout.q, S.lang == 'tr' ? 'İngilizce Q' : 'English Q'),
+            ],
+            onChanged: _setLayout,
+          ),
         ),
         TourPageData(
           panel: scheme.tertiaryContainer,
@@ -835,138 +876,107 @@ class _DeleteArt extends StatelessWidget {
 }
 
 /// Tap the mic: the keyboard turns into the listening panel, words appear, ✓ puts them in.
-class _VoiceArt extends StatelessWidget {
+/// Hold the mic and speak: the keyboard's real voice panel (glow, lines, live words and
+/// "Slide up to cancel") plays with made-up loudness; lifting the finger puts the words in.
+class _VoiceArt extends StatefulWidget {
   const _VoiceArt();
 
-  static const _said = ['Akşam', 'yedide', 'kafede', 'buluşalım.'];
-
   @override
-  Widget build(BuildContext context) => _Loop(
-    period: const Duration(milliseconds: 6400),
-    builder: (context, t) {
-      final c = _kbColors(context);
-      final panel = _seg(t, 0.2, 0.28) - _seg(t, 0.84, 0.9);
-      final heard = (_seg(t, 0.3, 0.72) * _said.length).ceil();
-      final inserted = t > 0.84;
-      final words = _said.take(heard).join(' ');
-      final keyboard = _MiniKeyboard(
-        pressed: t > 0.08 && t < 0.24 ? 'mic' : null,
-        overlay: Stack(
-          children: [
-            _Finger(
-              _kbPoint(_bottomX(2), 3.5),
-              opacity: _seg(t, 0.03, 0.08) - _seg(t, 0.22, 0.27),
-              press: t > 0.08 ? 1 : 0,
-            ),
-          ],
-        ),
-      );
-      final listening = Container(
-        width: _kbW,
-        height: _kbH,
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-        decoration: BoxDecoration(
-          color: c.background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Text(
-                  heard == 0
-                      ? (S.lang == 'tr' ? 'Konuşabilirsin…' : 'Speak now…')
-                      : words,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: heard == 0 ? c.subtle : c.text,
-                    height: 1.3,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-              height: 34,
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: _Bars(t, c.accent, c.subtle.withValues(alpha: 0.35)),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      );
-      return _fieldAndKeyboard(
-        _Field(
-          Row(
-            children: [
-              Flexible(
-                child: Text(
-                  inserted ? _said.join(' ') : '',
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                ),
-              ),
-              _caret(context, t),
-            ],
-          ),
-        ),
-        SizedBox(
-          width: _kbW,
-          height: _kbH,
-          child: Stack(
-            children: [
-              Opacity(opacity: 1 - panel, child: keyboard),
-              if (panel > 0)
-                Opacity(
-                  opacity: panel,
-                  child: Transform.translate(
-                    offset: Offset(0, 12 * (1 - panel)),
-                    child: listening,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
+  State<_VoiceArt> createState() => _VoiceArtState();
 }
 
-/// Waveform bars that breathe while the person speaks.
-class _Bars extends CustomPainter {
-  final double t;
-  final Color color, idle;
-  _Bars(this.t, this.color, this.idle);
+class _VoiceArtState extends State<_VoiceArt> {
+  VoiceState? _state;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    const barW = 3.0, gap = 3.0;
-    final count = (size.width / (barW + gap)).floor();
-    final talking = t > 0.3 && t < 0.74;
-    final p = Paint()
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = barW;
-    for (var i = 0; i < count; i++) {
-      final phase = t * 40 + i * 0.55;
-      final v = talking
-          ? (0.25 +
-                0.75 *
-                    (0.5 + 0.5 * math.sin(phase)) *
-                    (0.5 + 0.5 * math.sin(phase * 0.37 + i)))
-          : 0.0;
-      final h = 3 + v * (size.height - 6);
-      final x = i * (barW + gap) + barW / 2;
-      p.color = v > 0.05 ? color : idle;
-      canvas.drawLine(
-        Offset(x, size.height / 2 - h / 2),
-        Offset(x, size.height / 2 + h / 2),
-        p,
-      );
-    }
+  void dispose() {
+    _state?.level.dispose();
+    super.dispose();
   }
 
   @override
-  bool shouldRepaint(_Bars old) => true;
+  Widget build(BuildContext context) {
+    final said = S.lang == 'tr'
+        ? const ['Akşam', 'yedide', 'kafede', 'buluşalım']
+        : const ['See', 'you', 'at', 'seven'];
+    return _Loop(
+      period: const Duration(milliseconds: 7000),
+      builder: (context, t) {
+        final c = _kbColors(context);
+        final down = t > 0.08 && t < 0.8;
+        final panel = _seg(t, 0.12, 0.18) - _seg(t, 0.8, 0.86);
+        final heard = (_seg(t, 0.24, 0.72) * said.length).ceil();
+        final inserted = t > 0.84;
+        if (panel > 0) {
+          final st = _state ??= VoiceState(VoicePhase.listening)..held = true;
+          st.held = down;
+          st.finalText = said.take(heard > 0 ? heard - 1 : 0).join(' ');
+          st.partial = heard > 0 && t < 0.74 ? said[heard - 1] : '';
+          if (t >= 0.74) st.finalText = said.take(heard).join(' ');
+          final speaking = t > 0.22 && t < 0.74;
+          st.addLevel(speaking ? 0.35 + 0.4 * (math.sin(t * 90).abs()) : 0.02);
+        } else if (_state != null && t < 0.1) {
+          _state!.level.dispose();
+          _state = null;
+        }
+        final keyboard = _MiniKeyboard(pressed: down && panel < 1 ? 'mic' : null);
+        // The real panel is drawn at keyboard size and scaled down to the drawing.
+        final listening = ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: ColoredBox(
+            color: c.background,
+            child: FittedBox(
+              child: SizedBox(
+                width: 360,
+                height: 180,
+                child: _state == null
+                    ? const SizedBox()
+                    : VoicePanel(
+                        state: _state!,
+                        colors: c,
+                        t: (en, tr) => S.lang == 'tr' ? tr : en,
+                        onCancel: () {},
+                        onDone: () {},
+                        onRetry: () {},
+                        onOpenSettings: () {},
+                      ),
+              ),
+            ),
+          ),
+        );
+        return _fieldAndKeyboard(
+          _Field(
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    inserted ? said.join(' ') : '',
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                  ),
+                ),
+                _caret(context, t),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: _kbW,
+            height: _kbH,
+            child: Stack(
+              children: [
+                Opacity(opacity: (1 - panel).clamp(0.0, 1.0), child: keyboard),
+                if (panel > 0)
+                  Opacity(opacity: panel.clamp(0.0, 1.0), child: SizedBox(width: _kbW, height: _kbH, child: listening)),
+                _Finger(
+                  _kbPoint(_bottomX(2), 3.5),
+                  opacity: _seg(t, 0.03, 0.08) - _seg(t, 0.8, 0.85),
+                  press: down ? 1 : 0,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

@@ -9,8 +9,8 @@ import android.os.VibratorManager
 
 /**
  * Key-press vibration in four feels, chosen in Settings:
- * light (the phone's tick), click (its click), rich (its heavy click) and crisp
- * (a very short pulse at full strength, the closest to an iPhone's key tap), or custom:
+ * light (short and soft), click (short, medium), rich (a full hit with a softer tail) and
+ * crisp (very short at full strength, the closest to an iPhone's key tap), or custom:
  * a pulse whose strength (1–100 %) and length (5–40 ms) are set with two sliders.
  */
 object Haptics {
@@ -28,16 +28,21 @@ object Haptics {
 
     private val cache = HashMap<String, VibrationEffect>()
 
+    /**
+     * Each feel is drawn here rather than taken from the phone's built-in click effects:
+     * on many phones those all play as the same buzz, so picking one changed nothing.
+     */
     private fun effect(v: Vibrator, style: String): VibrationEffect = cache.getOrPut(style) {
-        fun predefined(id: Int, fallbackMs: Long, amp: Int): VibrationEffect =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                v.areAllEffectsSupported(id) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
-            ) VibrationEffect.createPredefined(id) else pulse(v, fallbackMs, amp)
         when (style) {
-            "light" -> predefined(VibrationEffect.EFFECT_TICK, 8, 120)
-            "click" -> predefined(VibrationEffect.EFFECT_CLICK, 15, VibrationEffect.DEFAULT_AMPLITUDE)
+            "light" -> pulse(v, 6, 110)
+            "click" -> pulse(v, 10, 180)
             "crisp" -> pulse(v, 12, 255)
-            else -> predefined(VibrationEffect.EFFECT_HEAVY_CLICK, 25, 255)
+            // Rich: a full-strength hit with a softer tail, so it feels fuller, not just longer.
+            else -> if (v.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(longArrayOf(16, 12), intArrayOf(255, 120), -1)
+            } else {
+                VibrationEffect.createOneShot(24, VibrationEffect.DEFAULT_AMPLITUDE)
+            }
         }
     }
 

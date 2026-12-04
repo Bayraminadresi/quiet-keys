@@ -3,7 +3,6 @@ package io.github.bayraminadresi.harf_keyboard
 import android.content.Context
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
-import android.media.AudioManager
 import android.os.Build
 import android.speech.SpeechRecognizer
 import android.text.InputType
@@ -84,6 +83,7 @@ class HarfImeService : InputMethodService() {
             WordStore.load(this)
         }.start()
         ClipStore.start(this) { prefs.getBoolean("clipHistory", true) }
+        KeySounds.load(this)
         voice = VoiceInput(this, object : VoiceInput.Events {
             override fun onLevel(level: Float) = channel.invokeMethod("voiceLevel", level.toDouble())
             override fun onText(finalText: String, partial: String) =
@@ -105,6 +105,7 @@ class HarfImeService : InputMethodService() {
     override fun onDestroy() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         ClipStore.stop(this)
+        KeySounds.release()
         voice.cancel()
         flutterView?.detachFromFlutterEngine()
         engine.destroy()
@@ -650,15 +651,7 @@ class HarfImeService : InputMethodService() {
 
     private fun feedback(kind: String) {
         if (prefs.getBoolean("vibrate", true)) vibrate()
-        if (prefs.getBoolean("sound", true)) {
-            val fx = when (kind) {
-                "delete" -> AudioManager.FX_KEYPRESS_DELETE
-                "space" -> AudioManager.FX_KEYPRESS_SPACEBAR
-                "enter" -> AudioManager.FX_KEYPRESS_RETURN
-                else -> AudioManager.FX_KEYPRESS_STANDARD
-            }
-            (getSystemService(Context.AUDIO_SERVICE) as AudioManager).playSoundEffect(fx, -1f)
-        }
+        if (prefs.getBoolean("sound", true)) KeySounds.play(kind)
     }
 
     private fun vibrate() = Haptics.play(

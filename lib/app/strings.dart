@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.15.0';
+  static const appVersion = '1.16.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -209,8 +209,8 @@ class S {
   static String get tourLayoutsTitle =>
       _t('F, Turkish Q or QWERTY', 'F, Türkçe Q ya da QWERTY');
   static String get tourLayoutsText => _t(
-    'Hold ?123, slide to a layout and let go. Choose which ones are offered in Settings.',
-    "?123 tuşuna basılı tut, bir düzene kaydır ve bırak. Hangi düzenlerin çıkacağını Ayarlar'da seçersin.",
+    'Pick the one you type with. Later, hold ?123 and slide to switch.',
+    'Yazacağın düzeni seç. Sonra ?123 tuşuna basılı tutup kaydırarak değiştirirsin.',
   );
   static String get tourTrackpadTitle =>
       _t('Hold space to move the cursor', 'İmleç için boşluğa basılı tut');

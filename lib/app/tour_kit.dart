@@ -221,7 +221,7 @@ class TourLanguageChoice<T> extends StatelessWidget {
     return Row(
       children: [
         for (final (i, (v, label)) in options.indexed) ...[
-          if (i > 0) const SizedBox(width: 12),
+          if (i > 0) SizedBox(width: options.length < 3 ? 12 : 8),
           Expanded(
             child: Material(
               color: v == value
@@ -237,20 +237,34 @@ class TourLanguageChoice<T> extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
                 onTap: () => onChanged(v),
-                child: SizedBox(
+                child: Container(
                   height: 56,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        v == value ? Icons.check_circle : Icons.circle_outlined,
-                        size: 20,
-                        color: v == value
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant,
+                      // With three choices the circle is left out so the names fit.
+                      if (options.length < 3) ...[
+                        Icon(
+                          v == value ? Icons.check_circle : Icons.circle_outlined,
+                          size: 20,
+                          color: v == value
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: v == value ? FontWeight.w700 : null,
+                            ),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(label, style: theme.textTheme.titleMedium),
                     ],
                   ),
                 ),
