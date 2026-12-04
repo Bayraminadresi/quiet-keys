@@ -48,6 +48,8 @@ Speech is recognised **on the phone** by Android's on-device recognizer, so it w
 
 The first time you open Quiet Keys, a short tour shows each gesture as a small animation (you can see it again from Settings). The app speaks English or Turkish: it follows the phone's language, and you can pick one in the tour, in Settings or in Android's own per-app language setting (Android 13+). Then tap **Open** to switch it on in Android's keyboard list, then **Choose** to make it your keyboard.
 
+To pass the app on without internet, use **Settings → Share the app → Send the app file (APK)** and send it with Quick Share or Bluetooth.
+
 Quiet Keys was called Harf until version 1.2.0.
 
 License: MIT

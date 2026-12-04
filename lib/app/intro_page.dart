@@ -53,24 +53,6 @@ class _IntroPageState extends State<IntroPage> {
         ),
         TourPageData(
           panel: scheme.tertiaryContainer,
-          art: const _TrackpadArt(),
-          title: S.tourTrackpadTitle,
-          text: S.tourTrackpadText,
-        ),
-        TourPageData(
-          panel: scheme.primaryContainer,
-          art: const _DeleteArt(),
-          title: S.tourDeleteTitle,
-          text: S.tourDeleteText,
-        ),
-        TourPageData(
-          panel: scheme.tertiaryContainer,
-          art: const _VoiceArt(),
-          title: S.tourVoiceTitle,
-          text: S.tourVoiceText,
-        ),
-        TourPageData(
-          panel: scheme.secondaryContainer,
           art: TourPrivacyArt(
             icon: Icons.lock_outline,
             chips: [
@@ -82,6 +64,24 @@ class _IntroPageState extends State<IntroPage> {
           ),
           title: S.tourPrivacyTitle,
           text: S.tourPrivacyText,
+        ),
+        TourPageData(
+          panel: scheme.primaryContainer,
+          art: const _TrackpadArt(),
+          title: S.tourTrackpadTitle,
+          text: S.tourTrackpadText,
+        ),
+        TourPageData(
+          panel: scheme.secondaryContainer,
+          art: const _DeleteArt(),
+          title: S.tourDeleteTitle,
+          text: S.tourDeleteText,
+        ),
+        TourPageData(
+          panel: scheme.tertiaryContainer,
+          art: const _VoiceArt(),
+          title: S.tourVoiceTitle,
+          text: S.tourVoiceText,
         ),
       ],
     );

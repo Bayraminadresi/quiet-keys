@@ -29,6 +29,8 @@ class AppBridge {
   static Future<bool> downloadPack(String lang) async =>
       await _ch.invokeMethod<bool>('downloadPack', {'lang': lang}) ?? false;
   static Future<void> openAppSettings() => _ch.invokeMethod('openAppSettings');
+  static Future<bool> shareText(String text) async => await _ch.invokeMethod<bool>('shareText', {'text': text}) ?? false;
+  static Future<bool> shareApk(String name) async => await _ch.invokeMethod<bool>('shareApk', {'name': name}) ?? false;
   static Future<int> learnedCount() async =>
       await _ch.invokeMethod<int>('learnedCount') ?? 0;
   static Future<void> clearLearned() => _ch.invokeMethod('clearLearned');
@@ -76,6 +78,32 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _refreshLearned() async {
     final n = await AppBridge.learnedCount();
     if (mounted && n != _learned) setState(() => _learned = n);
+  }
+
+  Future<void> _shareApp() async {
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(leading: const Icon(Icons.link), title: Text(S.shareAppLink), onTap: () => Navigator.pop(c, 0)),
+            ListTile(
+              leading: const Icon(Icons.android),
+              title: Text(S.shareAppApk),
+              subtitle: Text(S.shareAppApkSub),
+              onTap: () => Navigator.pop(c, 1),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+    final ok = choice == 0
+        ? await AppBridge.shareText(S.shareAppText)
+        : await AppBridge.shareApk('QuietKeys_${S.appVersion}.apk');
+    if (!ok && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.shareFailed)));
   }
 
   Future<void> _confirmClear() async {
@@ -464,6 +492,11 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(S.tipsBody, style: const TextStyle(height: 1.6)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.share_outlined),
+            title: Text(S.shareApp),
+            onTap: _shareApp,
           ),
           ListTile(
             leading: const Icon(Icons.play_circle_outline),

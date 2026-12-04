@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.4.0';
+  static const appVersion = '1.4.1';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -189,6 +189,17 @@ class S {
       _t('Learns on phone', 'Cihazda öğrenir');
   static String get chipVoiceOnPhone => _t('Voice on device', 'Ses cihazda');
   static String get chipOpenSource => _t('Open source', 'Açık kaynak');
+
+  static const githubUrl = 'https://github.com/Bayraminadresi/quiet-keys';
+  static String get shareApp => _t('Share the app', 'Uygulamayı paylaş');
+  static String get shareAppLink => _t('Share download link', 'İndirme bağlantısını paylaş');
+  static String get shareAppApk => _t('Send the app file (APK)', 'Uygulama dosyasını (APK) gönder');
+  static String get shareAppApkSub => _t('Works without internet: Quick Share, Bluetooth', 'İnternetsiz çalışır: Quick Share, Bluetooth');
+  static String get shareAppText => _t(
+        'Quiet Keys is a Turkish keyboard with F and Q layouts, a trackpad space bar and offline voice typing. No internet permission: $githubUrl',
+        "Quiet Keys, F ve Q düzenli, boşluk tuşu trackpad'li ve internetsiz sesle yazmalı bir Türkçe klavye. İnternet izni yok: $githubUrl",
+      );
+  static String get shareFailed => _t('Could not share', 'Paylaşılamadı');
 
   static String get privacy => _t('Privacy', 'Gizlilik');
   static String get privacyBody => _t(

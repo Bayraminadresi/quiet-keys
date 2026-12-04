@@ -30,6 +30,13 @@ class MainActivity : FlutterActivity() {
                     WordStore.clear(this)
                     result.success(null)
                 }
+                "shareText" -> {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
+                    startActivity(Intent.createChooser(send, null))
+                    result.success(true)
+                }
+                "shareApk" -> result.success(shareApk(call.argument<String>("name") ?: "QuietKeys.apk"))
                 "takeVoiceSetup" -> {
                     result.success(voiceSetupPending)
                     voiceSetupPending = false
@@ -83,6 +90,23 @@ class MainActivity : FlutterActivity() {
             pendingMic = null
         }
     }
+
+    /**
+     * Sends the installed app itself, so it can go to a phone nearby without internet
+     * (Quick Share, Bluetooth). The APK is copied to the cache and shared through a FileProvider.
+     */
+    private fun shareApk(name: String): Boolean = runCatching {
+        val dir = java.io.File(cacheDir, "apk").apply { deleteRecursively(); mkdirs() }
+        val target = java.io.File(dir, name)
+        java.io.File(applicationInfo.sourceDir).copyTo(target, overwrite = true)
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", target)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("application/vnd.android.package-archive")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, null))
+        true
+    }.getOrDefault(false)
 
     private fun imeStatus(): Map<String, Boolean> {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
