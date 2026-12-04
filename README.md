@@ -1,10 +1,10 @@
-<p align="center"><img src="docs/icon.png" width="120" alt="Harf logo"></p>
+<p align="center"><img src="docs/icon.png" width="120" alt="Quiet Keys logo"></p>
 
-<h1 align="center">Harf</h1>
+<h1 align="center">Quiet Keys</h1>
 
 <p align="center"><b>A Turkish keyboard for Android with F, Turkish Q and English Q layouts, a trackpad space bar and offline voice typing.</b></p>
 
-<p align="center"><a href="https://github.com/Bayraminadresi/harf-keyboard/releases/latest/download/Harf-arm64-v8a.apk"><b>⬇ Download Harf-arm64-v8a.apk</b></a><br>Android 11+ · 16 MB</p>
+<p align="center"><a href="https://github.com/Bayraminadresi/quiet-keys/releases/latest/download/QuietKeys-arm64-v8a.apk"><b>⬇ Download QuietKeys-arm64-v8a.apk</b></a><br>Android 11+ · 16 MB</p>
 
 ---
 
@@ -20,7 +20,7 @@ Pick one in the app, and choose which ones the 🌐 key switches between.
 
 - Correct Turkish capitals: i → İ and ı → I.
 - Capital letter at the start of a sentence, and two spaces type ". " (both optional).
-- Hold a key for accents (â î û) and, on the top row, digits. An optional number row is there too.
+- Hold a key for accents (â ê î û) and, on the top row, digits. An optional number row is there too.
 - Double-tap ⇧ for caps lock. Hold ⌫ to keep deleting, or slide left from ⌫ to select whole words and delete them when you let go.
 - Symbol pages with ₺, a number pad for number and phone fields, and an Enter key that shows Search, Send, Next or Done when the app asks for it.
 - Light, dark or system theme, three key heights, optional vibration and sound. Settings in English and Turkish.
@@ -34,7 +34,7 @@ Pick one in the app, and choose which ones the 🌐 key switches between.
 
 Hold the comma key (it has a small 🎤) and speak. Your words appear as you talk, over a live waveform; tap ✓ to insert them or ✕ to throw them away. Pauses do not stop the recording.
 
-Speech is recognised **on the phone** by Android's on-device recognizer, so it works in airplane mode. Setup in the app takes two taps: allow the microphone, then download the offline speech pack for Turkish or English (Android downloads it once; Harf itself has no internet access). Voice typing needs Android 12 or newer and a phone with on-device recognition (most phones with Google services).
+Speech is recognised **on the phone** by Android's on-device recognizer, so it works in airplane mode. Setup in the app takes two taps: allow the microphone, then download the offline speech pack for Turkish or English (Android downloads it once; Quiet Keys itself has no internet access). Voice typing needs Android 12 or newer and a phone with on-device recognition (most phones with Google services).
 
 ## Privacy
 
@@ -45,6 +45,8 @@ Speech is recognised **on the phone** by Android's on-device recognizer, so it w
 
 ## Setup
 
-The first time you open Harf, a short tour shows each gesture as a small animation (you can see it again from Settings). Then tap **Open** to switch it on in Android's keyboard list, then **Choose** to make it your keyboard.
+The first time you open Quiet Keys, a short tour shows each gesture as a small animation (you can see it again from Settings). The app speaks English or Turkish: it follows the phone's language, and you can pick one in the tour, in Settings or in Android's own per-app language setting (Android 13+). Then tap **Open** to switch it on in Android's keyboard list, then **Choose** to make it your keyboard.
+
+Quiet Keys was called Harf until version 1.2.0.
 
 License: MIT

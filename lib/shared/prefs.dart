@@ -43,8 +43,12 @@ class Prefs {
   /// s | m | l
   String get keyHeight => _s(keyKeyHeight, 'm');
 
-  /// en | tr
-  String get lang => _s(keyLang, 'en');
+  /// The language the app and keyboard speak: en | tr, resolved on the Android side
+  /// from the per-app language or, when that is "System", the phone's language.
+  String get lang => _s('uiLang', _s(keyLang, 'en'));
+
+  /// What the person picked: system | en | tr.
+  String get langChoice => _s('langChoice', 'system');
 
   /// tr-TR | en-US
   String get voiceLang => _s(keyVoiceLang, 'tr-TR');

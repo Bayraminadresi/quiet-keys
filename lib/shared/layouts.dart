@@ -61,7 +61,7 @@ const _trExtra = <String, List<String>>{
   'ı': ['î'],
   'u': ['û'],
   'o': ['ô'],
-  'e': ['é'],
+  'e': ['ê', 'é'],
 };
 
 const _enExtra = <String, List<String>>{

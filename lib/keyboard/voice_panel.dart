@@ -111,7 +111,7 @@ class _VoicePanelState extends State<VoicePanel> {
                     VoicePhase.listening => Text(_elapsed, style: TextStyle(color: c.subtle, fontSize: 15, fontFeatures: const [FontFeature.tabularFigures()])),
                     VoicePhase.finishing => Text(t('Finishing…', 'Bitiriliyor…'), style: TextStyle(color: c.subtle, fontSize: 15)),
                     VoicePhase.error => TextButton(onPressed: widget.onRetry, style: TextButton.styleFrom(foregroundColor: c.accent), child: Text(t('Try again', 'Tekrar dene'))),
-                    VoicePhase.setup => TextButton(onPressed: widget.onOpenSettings, child: Text(t('Open Harf', 'Harf\'i aç'))),
+                    VoicePhase.setup => TextButton(onPressed: widget.onOpenSettings, child: Text(t('Open Quiet Keys', 'Quiet Keys\'i aç'))),
                   },
                 ),
               ),

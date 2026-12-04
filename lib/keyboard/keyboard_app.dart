@@ -355,8 +355,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
       setState(() => _voice = VoiceState(
             VoicePhase.setup,
             message: _t(
-              'Voice typing is not set up yet.\nOpen Harf and turn it on under Voice typing.',
-              'Sesle yazma henüz kurulmadı.\nHarf\'i açıp Sesle yazma bölümünden aç.',
+              'Voice typing is not set up yet.\nTap below: Quiet Keys asks for the microphone and gets the speech pack.',
+              'Sesle yazma henüz kurulmadı.\nAşağıya dokun: Quiet Keys mikrofon iznini ister ve ses paketini indirir.',
             ),
           ));
       return;
@@ -367,12 +367,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   void _showVoiceError(String code) {
     final msg = switch (code) {
-      'permission' => _t('Harf needs the microphone. Open Harf to allow it.', 'Harf\'in mikrofon izni yok. İzin vermek için Harf\'i aç.'),
+      'permission' => _t('Quiet Keys needs the microphone. Open Quiet Keys to allow it.', 'Quiet Keys\'in mikrofon izni yok. İzin vermek için Quiet Keys\'i aç.'),
       'android' => _t('Voice typing needs Android 12 or newer.', 'Sesle yazma için Android 12 veya üstü gerekir.'),
       'unavailable' => _t('This phone has no on-device speech recognition.', 'Bu telefonda cihaz üstü ses tanıma yok.'),
       'language' || 'languagePack' => _t(
-          'The offline speech pack for this language is missing. Open Harf to download it.',
-          'Bu dilin çevrimdışı ses paketi yüklü değil. İndirmek için Harf\'i aç.',
+          'The offline speech pack for this language is missing. Open Quiet Keys to download it.',
+          'Bu dilin çevrimdışı ses paketi yüklü değil. İndirmek için Quiet Keys\'i aç.',
         ),
       'busy' => _t('The speech recognizer is busy. Try again.', 'Ses tanıyıcı meşgul. Tekrar dene.'),
       'audio' => _t('The microphone could not be used.', 'Mikrofon kullanılamadı.'),

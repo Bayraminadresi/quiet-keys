@@ -24,6 +24,21 @@ class AppBridge {
   static Future<bool> requestMic() async => await _ch.invokeMethod<bool>('requestMic') ?? false;
   static Future<bool> downloadPack(String lang) async => await _ch.invokeMethod<bool>('downloadPack', {'lang': lang}) ?? false;
   static Future<void> openAppSettings() => _ch.invokeMethod('openAppSettings');
+
+  /// Sets the app language (system | en | tr) and returns the settings as they now are.
+  static Future<Prefs> setLang(String choice) async => Prefs.fromDynamic(await _ch.invokeMethod('setLang', {'lang': choice}));
+
+  /// Bumped when the keyboard's voice panel sends the person here to set voice typing up.
+  static final voiceSetup = ValueNotifier<int>(0);
+
+  static void init() {
+    _ch.setMethodCallHandler((call) async {
+      if (call.method == 'voiceSetup') voiceSetup.value++;
+    });
+    _ch.invokeMethod<bool>('takeVoiceSetup').then((v) {
+      if (v == true) voiceSetup.value++;
+    });
+  }
 }
 
 class SettingsPage extends StatefulWidget {
@@ -42,6 +57,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _micDenied = false;
   late final AppLifecycleListener _life = AppLifecycleListener(onResume: _refreshVoice);
   int _tick = 0;
+  final _voiceKey = GlobalKey();
+  bool _loaded = false;
 
   @override
   void initState() {
@@ -54,6 +71,40 @@ class _SettingsPageState extends State<SettingsPage> {
       if (_voice['pack'] == 'downloading' && ++_tick % 4 == 0) _refreshVoice();
     });
     _life;
+    AppBridge.voiceSetup.addListener(_voiceSetup);
+    if (AppBridge.voiceSetup.value > 0) _voiceSetup();
+  }
+
+  /// Came from the keyboard's voice panel: hide the keyboard, show the voice section and
+  /// take the next step right away (the microphone question, then the speech pack).
+  Future<void> _voiceSetup() async {
+    AppBridge.voiceSetup.removeListener(_voiceSetup);
+    AppBridge.voiceSetup.value = 0;
+    AppBridge.voiceSetup.addListener(_voiceSetup);
+    FocusManager.instance.primaryFocus?.unfocus();
+    while (!_loaded || _voice.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (!mounted) return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final ctx = _voiceKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+    }
+    if (!mounted || _voice['android'] != true || _voice['onDevice'] != true) return;
+    if (_voice['permission'] != true) {
+      final ok = await AppBridge.requestMic();
+      if (!mounted) return;
+      _micResult(ok);
+      if (!ok) return;
+      await _refreshVoice();
+    }
+    final pack = _voice['pack'];
+    if (pack == 'available' || pack == 'unknown') {
+      await AppBridge.downloadPack(_p.voiceLang);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      _refreshVoice();
+    }
   }
 
   void _micResult(bool ok) {
@@ -70,22 +121,30 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     _poll?.cancel();
     _life.dispose();
+    AppBridge.voiceSetup.removeListener(_voiceSetup);
     super.dispose();
   }
 
   Future<void> _load() async {
     final p = await AppBridge.prefs();
     if (!mounted) return;
-    setState(() => _p = p);
+    setState(() {
+      _p = p;
+      _loaded = true;
+    });
     widget.onPrefs(p);
     _refreshStatus();
-    _refreshVoice();
+    await _refreshVoice();
   }
 
   Future<void> _refreshStatus() async {
     // The globe key changes the layout from the keyboard; follow it here.
     final p = await AppBridge.prefs();
-    if (mounted && p.raw.toString() != _p.raw.toString()) setState(() => _p = p);
+    if (mounted && p.raw.toString() != _p.raw.toString()) {
+      setState(() => _p = p);
+      // The language may have been changed in Android's own app settings.
+      if (p.lang != S.lang) widget.onPrefs(p);
+    }
     final s = await AppBridge.status();
     if (!mounted || (s.enabled == _enabled && s.selected == _selected)) return;
     setState(() {
@@ -184,7 +243,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SwitchListTile(title: Text(S.numberRow), subtitle: Text(S.numberRowBody), value: _p.numberRow, onChanged: (v) => _set(Prefs.keyNumberRow, v)),
           SwitchListTile(title: Text(S.autoCaps), subtitle: Text(S.autoCapsBody), value: _p.autoCaps, onChanged: (v) => _set(Prefs.keyAutoCaps, v)),
           SwitchListTile(title: Text(S.doubleSpace), subtitle: Text(S.doubleSpaceBody), value: _p.doubleSpace, onChanged: (v) => _set(Prefs.keyDoubleSpace, v)),
-          _Header(S.voice),
+          _Header(S.voice, key: _voiceKey),
           ..._voiceSection(),
           _Header(S.feedback),
           SwitchListTile(title: Text(S.vibrate), value: _p.vibrate, onChanged: (v) => _set(Prefs.keyVibrate, v)),
@@ -204,9 +263,14 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _Segmented(
             title: S.language,
-            value: _p.lang,
-            options: const {'en': 'English', 'tr': 'Türkçe'},
-            onChanged: (v) => _set(Prefs.keyLang, v),
+            value: _p.langChoice,
+            options: {'system': S.themeSystem, 'en': 'English', 'tr': 'Türkçe'},
+            onChanged: (v) async {
+              final p = await AppBridge.setLang(v);
+              if (!mounted) return;
+              setState(() => _p = p);
+              widget.onPrefs(p);
+            },
           ),
           _Header(S.tips),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(S.tipsBody, style: const TextStyle(height: 1.6))),
@@ -294,7 +358,7 @@ extension on _SettingsPageState {
 
 class _Header extends StatelessWidget {
   final String text;
-  const _Header(this.text);
+  const _Header(this.text, {super.key});
 
   @override
   Widget build(BuildContext context) => Padding(

@@ -12,16 +12,16 @@ class S {
     langChanged.value = l;
   }
 
-  static const appName = 'Harf';
-  static const appVersion = '1.2.0';
+  static const appName = 'Quiet Keys';
+  static const appVersion = '1.3.0';
   static const license = 'MIT';
 
   static String get tagline => _t('Turkish F and Q keyboard', 'Türkçe F ve Q klavye');
   static String get setup => _t('Setup', 'Kurulum');
-  static String get step1 => _t('Turn on Harf', 'Harf\'i etkinleştir');
-  static String get step1Body => _t('Switch Harf on in the keyboard list.', 'Klavye listesinde Harf\'i aç.');
-  static String get step2 => _t('Choose Harf', 'Harf\'i seç');
-  static String get step2Body => _t('Make Harf the keyboard you type with.', 'Yazarken kullanılan klavye Harf olsun.');
+  static String get step1 => _t('Turn on Quiet Keys', 'Quiet Keys\'i etkinleştir');
+  static String get step1Body => _t('Switch Quiet Keys on in the keyboard list.', 'Klavye listesinde Quiet Keys\'i aç.');
+  static String get step2 => _t('Choose Quiet Keys', 'Quiet Keys\'i seç');
+  static String get step2Body => _t('Make Quiet Keys the keyboard you type with.', 'Yazarken kullanılan klavye Quiet Keys olsun.');
   static String get open => _t('Open', 'Aç');
   static String get choose => _t('Choose', 'Seç');
   static String get done => _t('Done', 'Tamam');
@@ -75,7 +75,7 @@ class S {
   static String get pack => _t('Offline speech pack', 'Çevrimdışı ses paketi');
   static String get packInstalled => _t('Installed on this phone.', 'Bu telefonda yüklü.');
   static String get packDownloading => _t('Android is downloading it…', 'Android indiriyor…');
-  static String get packAvailable => _t('Android downloads it once. Harf itself never goes online.', 'Android bir kez indirir. Harf\'in kendisi hiç internete çıkmaz.');
+  static String get packAvailable => _t('Android downloads it once. Quiet Keys itself never goes online.', 'Android bir kez indirir. Quiet Keys\'in kendisi hiç internete çıkmaz.');
   static String get packUnknown => _t('Android could not tell. Try voice typing; if it asks for a pack, download it here.', 'Android bilgi vermedi. Sesle yazmayı dene; paket isterse buradan indir.');
   static String get packUnsupported => _t('This phone\'s recognizer has no offline pack for this language.', 'Bu telefonun tanıyıcısında bu dil için çevrimdışı paket yok.');
   static String get download => _t('Download', 'İndir');
@@ -89,9 +89,9 @@ class S {
   // First-run tour.
   static String get skip => _t('Skip', 'Geç');
   static String get next => _t('Next', 'İleri');
-  static String get start => _t('Set up Harf', "Harf'i kur");
+  static String get start => _t('Get started', 'Başla');
   static String get showIntro => _t('Show the intro again', 'Tanıtımı tekrar göster');
-  static String get welcomeTitle => _t('Welcome to Harf', "Harf'e hoş geldin");
+  static String get welcomeTitle => _t('Welcome to Quiet Keys', "Quiet Keys'e hoş geldin");
   static String get welcomeText => _t(
         'A Turkish keyboard with F and Q layouts that works without the internet. Pick a language to start.',
         'İnternetsiz çalışan, F ve Q düzenli Türkçe klavye. Başlamak için bir dil seç.',
@@ -118,8 +118,8 @@ class S {
       );
   static String get tourPrivacyTitle => _t('What you type stays with you', 'Yazdıkların sende kalır');
   static String get tourPrivacyText => _t(
-        'Harf has no internet permission and keeps nothing you type or say. Next, turn Harf on and choose it.',
-        "Harf'in internet izni yok; yazdığın ya da söylediğin hiçbir şeyi saklamaz. Sırada Harf'i etkinleştirip seçmek var.",
+        'Quiet Keys has no internet permission and keeps nothing you type or say. Next, turn Quiet Keys on and choose it.',
+        "Quiet Keys'in internet izni yok; yazdığın ya da söylediğin hiçbir şeyi saklamaz. Sırada Quiet Keys'i etkinleştirip seçmek var.",
       );
   static String get chipNoInternet => _t('No internet', 'İnternet yok');
   static String get chipNothingSaved => _t('No logging', 'Kayıt yok');
@@ -128,8 +128,8 @@ class S {
 
   static String get privacy => _t('Privacy', 'Gizlilik');
   static String get privacyBody => _t(
-        'Harf has no internet permission. It does not save, learn from or send anything you type or say.',
-        'Harf\'in internet izni yok. Yazdığın ya da söylediğin hiçbir şeyi kaydetmez, öğrenmez, göndermez.',
+        'Quiet Keys has no internet permission. It does not save, learn from or send anything you type or say.',
+        'Quiet Keys\'in internet izni yok. Yazdığın ya da söylediğin hiçbir şeyi kaydetmez, öğrenmez, göndermez.',
       );
   static String get about => _t('Version', 'Sürüm');
 }

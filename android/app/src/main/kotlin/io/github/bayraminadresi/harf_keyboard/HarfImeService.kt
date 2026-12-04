@@ -41,7 +41,7 @@ class HarfImeService : InputMethodService() {
     private lateinit var voice: VoiceInput
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
-        channel.invokeMethod("prefs", KeyboardPrefs.toMap(p))
+        channel.invokeMethod("prefs", KeyboardPrefs.toMap(this, p))
     }
 
     override fun onCreate() {
@@ -127,7 +127,7 @@ class HarfImeService : InputMethodService() {
     private fun handle(method: String, args: Any?): Any? {
         val ic = currentInputConnection
         when (method) {
-            "prefs" -> return KeyboardPrefs.toMap(prefs)
+            "prefs" -> return KeyboardPrefs.toMap(this, prefs)
             "caps" -> return capsMode()
             "setPref" -> {
                 val m = args as Map<*, *>
@@ -222,9 +222,13 @@ class HarfImeService : InputMethodService() {
                 return null
             }
             "openSettings" -> {
+                // Opens Harf straight at voice typing, which then asks for the microphone itself:
+                // a keyboard cannot show the permission dialog.
+                requestHideSelf(0)
                 startActivity(
                     packageManager.getLaunchIntentForPackage(packageName)!!
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(MainActivity.EXTRA_VOICE_SETUP, true)
                 )
                 return null
             }
@@ -389,7 +393,7 @@ class HarfImeService : InputMethodService() {
             "password" to password,
             "caps" to capsMode(),
             "canSwitch" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || shouldOfferSwitchingToNextInputMethod()),
-            "prefs" to KeyboardPrefs.toMap(prefs),
+            "prefs" to KeyboardPrefs.toMap(this, prefs),
         )
     }
 

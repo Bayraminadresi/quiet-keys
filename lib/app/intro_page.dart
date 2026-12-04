@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../keyboard/keyboard_theme.dart';
-import '../shared/prefs.dart';
 import 'settings_page.dart' show AppBridge;
 import 'strings.dart';
 import 'tour_kit.dart';
@@ -22,7 +21,7 @@ class _IntroPageState extends State<IntroPage> {
   Future<void> _setLang(String l) async {
     S.setLang(l);
     setState(() {});
-    await AppBridge.set(Prefs.keyLang, l);
+    await AppBridge.setLang(l);
   }
 
   @override
@@ -392,41 +391,47 @@ class _WelcomeArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 18,
-                offset: Offset(0, 8),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(32),
+              child: Image.asset(
+                'assets/icon.png',
+                width: 132,
+                height: 132,
+                filterQuality: FilterQuality.medium,
               ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(32),
-            child: Image.asset(
-              'assets/icon.png',
-              width: 132,
-              height: 132,
-              filterQuality: FilterQuality.medium,
             ),
           ),
-        ),
-        const SizedBox(height: 22),
-        Text(
-          S.appName,
-          style: TextStyle(
-            fontSize: 30,
-            fontWeight: FontWeight.w700,
-            color: scheme.onPrimaryContainer,
-            letterSpacing: 0.3,
+          const SizedBox(height: 22),
+          Text(
+            S.appName,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              color: scheme.onPrimaryContainer,
+              letterSpacing: 0.3,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

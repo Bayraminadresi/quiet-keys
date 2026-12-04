@@ -8,7 +8,11 @@ import 'keyboard/keyboard_theme.dart';
 import 'shared/prefs.dart';
 
 /// Settings app.
-void main() => runApp(const HarfApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  AppBridge.init();
+  runApp(const HarfApp());
+}
 
 /// Keyboard: started by HarfImeService in its own Flutter engine.
 @pragma('vm:entry-point')

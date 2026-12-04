@@ -34,5 +34,10 @@ void main() {
     expect(p.enabledLayouts, [KbLayout.f, KbLayout.trq, KbLayout.q]);
     expect(Prefs(const {'layout': 'q', 'enabledLayouts': 'f'}).enabledLayouts, [KbLayout.f, KbLayout.q]);
   });
+
+  test('F layout: holding e offers ê first', () {
+    final e = layoutFor(KbLayout.f).letterRows.expand((r) => r).firstWhere((k) => k.text == 'e');
+    expect(e.alts.first, 'ê');
+  });
 }
 
