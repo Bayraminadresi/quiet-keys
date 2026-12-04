@@ -393,6 +393,12 @@ class _SettingsPageState extends State<SettingsPage> {
             value: _p.autocorrect,
             onChanged: _p.suggest ? (v) => _set(Prefs.keyAutocorrect, v) : null,
           ),
+          SwitchListTile(
+            title: Text(S.filterOffensive),
+            subtitle: Text(S.filterOffensiveBody),
+            value: _p.filterOffensive,
+            onChanged: (v) => _set(Prefs.keyFilterOffensive, v),
+          ),
           ListTile(
             title: Text(S.shortcuts),
             subtitle: Text(S.shortcutCount(_p.shortcuts.length)),

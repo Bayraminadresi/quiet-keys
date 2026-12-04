@@ -57,6 +57,7 @@ class HarfImeService : InputMethodService() {
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         // Turning clipboard history off forgets what it kept.
         if (key == "clipHistory" && !p.getBoolean("clipHistory", true)) ClipStore.clearAll(this)
+        if (key == "filterOffensive") Blocklist.enabled = p.getBoolean(key, true)
         channel.invokeMethod("prefs", KeyboardPrefs.toMap(this, p))
     }
 
@@ -80,14 +81,21 @@ class HarfImeService : InputMethodService() {
             DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "keyboardMain")
         )
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-        Thread { WordStore.load(this) }.start()
+        Blocklist.enabled = prefs.getBoolean("filterOffensive", true)
+        Thread {
+            Blocklist.load(this)
+            WordStore.load(this)
+        }.start()
         ClipStore.start(this) { prefs.getBoolean("clipHistory", true) }
         voice = VoiceInput(this, object : VoiceInput.Events {
             override fun onLevel(level: Float) = channel.invokeMethod("voiceLevel", level.toDouble())
             override fun onText(finalText: String, partial: String) =
                 channel.invokeMethod(
                     "voiceText",
-                    mapOf("final" to TextTools.voiceCommands(finalText, voiceTurkish()), "partial" to TextTools.voiceCommands(partial, voiceTurkish())),
+                    mapOf(
+                        "final" to TextTools.voiceCommands(Blocklist.clean(finalText), voiceTurkish()),
+                        "partial" to TextTools.voiceCommands(Blocklist.clean(partial), voiceTurkish()),
+                    ),
                 )
             override fun onDone(text: String) {
                 commitVoice(text)
@@ -446,10 +454,11 @@ class HarfImeService : InputMethodService() {
                 }
                 val out = ArrayList<String>()
                 fun add(w: String) {
+                    if (Blocklist.isBlocked(w)) return
                     if (out.none { WordStore.lower(it) == WordStore.lower(w) }) out += w
                 }
                 val shortcut = if (c.prefix.isNotEmpty()) TextTools.shortcuts(prefs)[WordStore.lower(c.prefix)] else null
-                if (shortcut != null) add(shortcut)
+                if (shortcut != null) out += shortcut
                 val unknown = c.prefix.length >= 2 && !WordStore.isKnown(this, c.prefix)
                 if (shortcut == null && unknown && autocorrectOn() &&
                     !(c.prefix[0].isUpperCase() && !c.sentenceStart && c.prefix != WordStore.upper(c.prefix))
@@ -547,7 +556,7 @@ class HarfImeService : InputMethodService() {
     /** Inserts dictated text with a space before it when needed, and a capital at a sentence start. */
     private fun commitVoice(raw: String) {
         val ic = currentInputConnection ?: return
-        var text = TextTools.voiceCommands(raw, voiceTurkish()).trim()
+        var text = TextTools.voiceCommands(Blocklist.clean(raw), voiceTurkish()).trim()
         if (text.isEmpty()) return
         val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
         if (capsMode() != 0) {

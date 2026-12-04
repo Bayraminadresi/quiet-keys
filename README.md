@@ -28,6 +28,7 @@ Pick one in the app, and choose which ones you can switch between: hold **?123**
 - **Autocorrect**: space fixes a word typed without Turkish marks ("cok" → "çok", "gorusuruz" → "görüşürüz") or with one slip ("mrehaba" → "merhaba"). Words you have typed before win. ⌫ right after brings back what you typed. Names in mid-sentence are left alone. Can be turned off.
 - **Emoji**: the smiley at the left of the suggestion strip opens an emoji page with recent emoji and eight categories; matching words ("kalp", "love") also offer an emoji in the strip.
 - **Clipboard history**: the clipboard icon at the right of the strip shows what you copied in the last hour; pin an item to keep it. Stored only on the phone, items Android marks as sensitive (passwords) are skipped. Can be turned off.
+- **Offensive words hidden** (on by default): swear words never show up in suggestions or voice typing and are never learned. What you type by hand is left as you type it. The list is in `android/app/src/main/assets/blocked.txt`.
 - **Text shortcuts**: set "adr" → your address in Settings; typing the shortcut offers the text first in the strip.
 - Light, dark or system theme, a slider for the keyboard height, an optional number row along the top, optional vibration and sound. Settings in English and Turkish.
 

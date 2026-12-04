@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.12.2';
+  static const appVersion = '1.13.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -91,6 +91,11 @@ class S {
   static String get autocorrectBody => _t(
     'Space fixes a mistyped word ("cok" → "çok", "mrehaba" → "merhaba"). Press ⌫ right after to undo it.',
     'Boşluk, yanlış yazılan kelimeyi düzeltir ("cok" → "çok", "mrehaba" → "merhaba"). Hemen ardından ⌫ geri alır.',
+  );
+  static String get filterOffensive => _t('Hide offensive words', 'Ayıp kelimeleri gizle');
+  static String get filterOffensiveBody => _t(
+    'Swear words never show up in suggestions or voice typing, and are not learned. What you type by hand stays as you type it.',
+    'Küfürler önerilerde ve sesle yazmada hiç çıkmaz, öğrenilmez. Elle yazdığın her şey yazdığın gibi kalır.',
   );
   static String get clipHistory => _t('Clipboard history', 'Pano geçmişi');
   static String get clipHistoryBody => _t(

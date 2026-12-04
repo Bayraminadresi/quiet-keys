@@ -130,13 +130,13 @@ object WordStore {
      */
     @Synchronized
     fun learn(context: Context, prev: String?, word: String, sentenceStart: Boolean) {
-        if (!isWord(word)) return
+        if (!isWord(word) || Blocklist.isBlocked(word)) return
         load(context)
         val k = lower(word)
         if (!counts.containsKey(k)) learnedFold = null
         counts[k] = (counts[k] ?: 0) + 1
         if (word != k && !sentenceStart) forms[k] = word
-        if (prev != null && isWord(prev)) {
+        if (prev != null && isWord(prev) && !Blocklist.isBlocked(prev)) {
             val m = next.getOrPut(lower(prev)) { HashMap() }
             m[k] = (m[k] ?: 0) + 1
             if (m.size > MAX_NEXT) m.remove(m.minByOrNull { it.value }!!.key)
@@ -172,7 +172,7 @@ object WordStore {
             for (w in dictionary(context, l)) {
                 if (out.size >= n) return out
                 val k = lower(w)
-                if (k in seen || !continues(k, p, fp)) continue
+                if (k in seen || !continues(k, p, fp) || Blocklist.isBlocked(k)) continue
                 seen += k
                 out += w
             }
@@ -194,7 +194,7 @@ object WordStore {
                 .sortedByDescending { it.value + 6 * (after?.get(it.key) ?: 0) }
                 .map { it.key }
         }
-        return ranked.take(n).map { forms[it] ?: it }
+        return ranked.filter { !Blocklist.isBlocked(it) }.take(n).map { forms[it] ?: it }
     }
 
     // ------------------------------------------------------------ autocorrect
@@ -262,7 +262,7 @@ object WordStore {
         if (k.length < 2 || !isWord(k) || isKnown(context, k)) return null
         val other = if (lang == "tr") "en" else "tr"
         val f = fold(k)
-        learnedByFold()[f]?.let { return forms[it] ?: it }
+        learnedByFold()[f]?.takeIf { !Blocklist.isBlocked(it) }?.let { return forms[it] ?: it }
         dict(context, lang).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
         if (lang == "tr") dict(context, other).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
         if (k.length < 4) return null
@@ -272,7 +272,7 @@ object WordStore {
         val second = dict(context, other)
         for (c in edits1(k)) {
             // Keep the first letter: slips there are rare, and changing it changes the word too much.
-            if (c.isEmpty() || fold(c.substring(0, 1)) != f.substring(0, 1)) continue
+            if (c.isEmpty() || fold(c.substring(0, 1)) != f.substring(0, 1) || Blocklist.isBlocked(c)) continue
             val score = when {
                 counts.containsKey(c) -> 1_000_000 + (counts[c] ?: 0)
                 main.rank.containsKey(c) -> 500_000 - main.rank[c]!!

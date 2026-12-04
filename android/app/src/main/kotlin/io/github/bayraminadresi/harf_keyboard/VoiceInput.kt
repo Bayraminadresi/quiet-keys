@@ -358,6 +358,8 @@ class VoiceInput(private val context: Context, private val events: Events) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 // Punctuation and capitals, where the on-device model supports it.
                 putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+                // Ask the recognizer to hide offensive words too; Blocklist.clean removes what it masks.
+                putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, Blocklist.enabled)
             }
         }
 

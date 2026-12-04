@@ -17,6 +17,7 @@ class Prefs {
   static const keyTheme = 'theme';
   static const keyPalette = 'palette';
   static const keyAutocorrect = 'autocorrect';
+  static const keyFilterOffensive = 'filterOffensive';
   static const keyClipHistory = 'clipHistory';
   static const keyShortcuts = 'shortcuts';
   static const keyEmojiRecent = 'emojiRecent';
@@ -57,6 +58,9 @@ class Prefs {
 
   /// Fix unknown words before a space: Turkish marks and one-letter slips.
   bool get autocorrect => _b(keyAutocorrect, true);
+
+  /// Keep offensive words out of suggestions and voice typing.
+  bool get filterOffensive => _b(keyFilterOffensive, true);
 
   /// Keep copied texts for an hour (pinned ones longer), on the phone only.
   bool get clipHistory => _b(keyClipHistory, true);
