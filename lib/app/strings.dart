@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.10.0';
+  static const appVersion = '1.11.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -62,7 +62,12 @@ class S {
   static String get sound => _t('Sound', 'Ses');
 
   static String get look => _t('Appearance', 'Görünüm');
-  static String get theme => _t('Theme', 'Tema');
+  static String get theme => _t('Light or dark', 'Açık veya koyu');
+  static String get colorTheme => _t('Colour theme', 'Renk teması');
+  static String get colorThemeBody => _t(
+    'Each theme has its own light and dark version; the one above decides which is used.',
+    'Her temanın kendi açık ve koyu hâli var; hangisinin kullanılacağını üstteki seçim belirler.',
+  );
   static String get themeSystem => _t('System', 'Sistem');
   static String get themeLight => _t('Light', 'Açık');
   static String get themeDark => _t('Dark', 'Koyu');

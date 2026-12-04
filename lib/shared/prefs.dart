@@ -13,6 +13,7 @@ class Prefs {
   static const keyVibrate = 'vibrate';
   static const keySound = 'sound';
   static const keyTheme = 'theme';
+  static const keyPalette = 'palette';
   static const keyKeyHeight = 'keyHeight';
   static const keyLang = 'lang';
   static const keyVoiceLang = 'voiceLang';
@@ -44,6 +45,9 @@ class Prefs {
 
   /// system | light | dark
   String get theme => _s(keyTheme, 'system');
+
+  /// Colour theme id (see keyboardThemes); each has a light and a dark version.
+  String get palette => _s(keyPalette, 'classic');
 
   /// s | m | l
   String get keyHeight => _s(keyKeyHeight, 'm');

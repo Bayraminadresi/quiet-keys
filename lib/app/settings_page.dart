@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../keyboard/keyboard_theme.dart';
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
 import 'intro_page.dart';
@@ -416,6 +417,10 @@ class _SettingsPageState extends State<SettingsPage> {
             },
             onChanged: (v) => _set(Prefs.keyTheme, v),
           ),
+          _ThemePicker(
+            value: _p.palette,
+            onChanged: (v) => _set(Prefs.keyPalette, v),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Row(
@@ -681,4 +686,118 @@ class _Segmented extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Colour themes as small cards: each card is a tiny keyboard, light version on the left
+/// half and dark version on the right, so both looks of a theme can be compared at once.
+class _ThemePicker extends StatelessWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+  const _ThemePicker({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(S.colorTheme, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 2),
+          Text(S.colorThemeBody, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.78,
+            children: [
+              for (final t in keyboardThemes)
+                _ThemeCard(theme: t, selected: t.id == value, onTap: () => onChanged(t.id)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeCard extends StatelessWidget {
+  final KeyboardTheme theme;
+  final bool selected;
+  final VoidCallback onTap;
+  const _ThemeCard({required this.theme, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        children: [
+          Expanded(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: selected ? cs.primary : cs.outlineVariant, width: selected ? 2.5 : 1),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Row(
+                  children: [
+                    Expanded(child: _MiniBoard(theme.light)),
+                    Expanded(child: _MiniBoard(theme.dark)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            S.lang == 'tr' ? theme.nameTr : theme.nameEn,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Three rows of keys and an accent enter key, in one colour set.
+class _MiniBoard extends StatelessWidget {
+  final KeyboardColors c;
+  const _MiniBoard(this.c);
+
+  @override
+  Widget build(BuildContext context) {
+    Widget key(Color color, {int flex = 1}) => Expanded(
+          flex: flex,
+          child: Container(
+            margin: const EdgeInsets.all(1.2),
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2.5)),
+          ),
+        );
+    Widget row(List<Widget> keys) => Expanded(child: Row(children: keys));
+    return ColoredBox(
+      color: c.background,
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Column(
+          children: [
+            row([key(c.key), key(c.key), key(c.key)]),
+            row([key(c.key), key(c.key), key(c.key)]),
+            row([key(c.special), key(c.key), key(c.special)]),
+            row([key(c.special), key(c.key, flex: 2), key(c.accent)]),
+          ],
+        ),
+      ),
+    );
+  }
 }

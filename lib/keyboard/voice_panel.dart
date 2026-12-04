@@ -94,7 +94,7 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
       children: [
         // The glow lives behind everything and fades in and out on its own.
         RepaintBoundary(
-          child: ClipRect(child: CustomPaint(painter: _GlowPainter(_wave, dark))),
+          child: ClipRect(child: CustomPaint(painter: _GlowPainter(_wave, dark, c.glow))),
         ),
         if (live)
           // Only the light, the lines and one short line of text, as in hold-to-talk apps.
@@ -297,9 +297,6 @@ class _WaveModel extends ChangeNotifier {
 /// that keeps changing, light and deep patches swirl inside, and the whole glow jumps up with
 /// each loud syllable.
 class _GlowPainter extends CustomPainter {
-  static const deep = Color(0xFF3D7BFF);
-  static const light = Color(0xFF8FB8FF);
-  static const pale = Color(0xFFC9DCFF);
   static const redDeep = Color(0xFFFF6B6B);
   static const redLight = Color(0xFFFFB0A8);
   static const redPale = Color(0xFFFFD6D0);
@@ -318,7 +315,9 @@ class _GlowPainter extends CustomPainter {
 
   final _WaveModel m;
   final bool dark;
-  _GlowPainter(this.m, this.dark) : super(repaint: m);
+  /// The theme's glow colour: deep patches use it as is, lighter ones mix in white.
+  final Color base;
+  _GlowPainter(this.m, this.dark, this.base) : super(repaint: m);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -329,9 +328,9 @@ class _GlowPainter extends CustomPainter {
     final rise = Curves.easeOutCubic.transform(p.clamp(0.0, 1.0));
     final alpha = p.clamp(0.0, 1.0) * (dark ? 0.95 : 1.0);
     final tones = [
-      Color.lerp(pale, redPale, m.red)!,
-      Color.lerp(light, redLight, m.red)!,
-      Color.lerp(deep, redDeep, m.red)!,
+      Color.lerp(Color.lerp(base, Colors.white, 0.72)!, redPale, m.red)!,
+      Color.lerp(Color.lerp(base, Colors.white, 0.42)!, redLight, m.red)!,
+      Color.lerp(base, redDeep, m.red)!,
     ];
     final blur = MaskFilter.blur(BlurStyle.normal, h * 0.10);
 
@@ -366,7 +365,7 @@ class _GlowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GlowPainter old) => old.m != m || old.dark != dark;
+  bool shouldRepaint(_GlowPainter old) => old.m != m || old.dark != dark || old.base != base;
 }
 
 /// Thin white lines around the centre: dots at rest, rippling outwards as you speak, fading

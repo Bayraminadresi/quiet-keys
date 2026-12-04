@@ -821,7 +821,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       'dark' => true,
       _ => MediaQuery.platformBrightnessOf(context) == Brightness.dark,
     };
-    final th = dark ? KeyboardColors.dark : KeyboardColors.light;
+    final th = keyboardTheme(_prefs.palette).colors(dark);
     final rows = _rows();
     // Symbol pages have fewer rows than the letters (with the number row on): they take the
     // same total height with slightly taller keys, so the keyboard never changes size.
