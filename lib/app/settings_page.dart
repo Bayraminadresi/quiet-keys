@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import '../keyboard/keyboard_theme.dart';
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
 import 'intro_page.dart';
+import 'shortcuts_page.dart';
 import 'strings.dart';
 
 class AppBridge {
@@ -384,6 +386,31 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: Text(S.suggestBody),
             value: _p.suggest,
             onChanged: (v) => _set(Prefs.keySuggest, v),
+          ),
+          SwitchListTile(
+            title: Text(S.autocorrect),
+            subtitle: Text(S.autocorrectBody),
+            value: _p.autocorrect,
+            onChanged: _p.suggest ? (v) => _set(Prefs.keyAutocorrect, v) : null,
+          ),
+          ListTile(
+            title: Text(S.shortcuts),
+            subtitle: Text(S.shortcutCount(_p.shortcuts.length)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ShortcutsPage(
+                  initial: _p.shortcuts,
+                  onChanged: (m) => _set(Prefs.keyShortcuts, jsonEncode(m)),
+                ),
+              ),
+            ),
+          ),
+          SwitchListTile(
+            title: Text(S.clipHistory),
+            subtitle: Text(S.clipHistoryBody),
+            value: _p.clipHistory,
+            onChanged: (v) => _set(Prefs.keyClipHistory, v),
           ),
           ListTile(
             title: Text(S.clearLearned),

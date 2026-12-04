@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.11.1';
+  static const appVersion = '1.12.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -86,6 +86,33 @@ class S {
   static String learnedWords(int n) =>
       _t(n == 1 ? '1 word' : '$n words', '$n kelime');
   static String get clear => _t('Clear', 'Sil');
+  static String get save => _t('Save', 'Kaydet');
+  static String get autocorrect => _t('Autocorrect', 'Otomatik düzeltme');
+  static String get autocorrectBody => _t(
+    'Space fixes a mistyped word ("cok" → "çok", "mrehaba" → "merhaba"). Press ⌫ right after to undo it.',
+    'Boşluk, yanlış yazılan kelimeyi düzeltir ("cok" → "çok", "mrehaba" → "merhaba"). Hemen ardından ⌫ geri alır.',
+  );
+  static String get clipHistory => _t('Clipboard history', 'Pano geçmişi');
+  static String get clipHistoryBody => _t(
+    'What you copy stays for an hour, pinned items until you remove them. Kept only on this phone; passwords are skipped.',
+    'Kopyaladıkların bir saat, sabitlediklerin sen silene kadar durur. Yalnız bu telefonda tutulur; şifreler alınmaz.',
+  );
+  static String get shortcuts => _t('Text shortcuts', 'Metin kısayolları');
+  static String shortcutCount(int n) => n == 0
+      ? _t('None yet: e.g. "adr" → your address', 'Henüz yok: örneğin "adr" → adresin')
+      : _t(n == 1 ? '1 shortcut' : '$n shortcuts', '$n kısayol');
+  static String get shortcutsBody => _t(
+    'Type a shortcut and its text shows first in the suggestion strip; tap it to put it in.',
+    'Kısayolu yazınca metni öneri şeridinde ilk sırada çıkar; dokununca yazılır.',
+  );
+  static String get shortcutsEmpty => _t('No shortcuts yet. Add one with +.', 'Henüz kısayol yok. + ile ekle.');
+  static String get shortcutAdd => _t('New shortcut', 'Yeni kısayol');
+  static String get shortcutEdit => _t('Edit shortcut', 'Kısayolu düzenle');
+  static String get shortcutKey => _t('Shortcut', 'Kısayol');
+  static String get shortcutKeyHint => _t('e.g. adr', 'örn. adr');
+  static String get shortcutKeyError => _t('One word, no spaces', 'Tek kelime, boşluksuz');
+  static String get shortcutText => _t('Text', 'Metin');
+  static String get shortcutTextHint => _t('What it writes', 'Yerine yazılacak metin');
   static String get cancel => _t('Cancel', 'Vazgeç');
   static String get clearLearnedTitle =>
       _t('Clear learned words?', 'Öğrenilen kelimeler silinsin mi?');
@@ -101,17 +128,19 @@ class S {
 
   static String get tips => _t('Tips', 'İpuçları');
   static String get tipsBody => _t(
-    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the mic key and speak; lift to insert, slide up to cancel\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word',
-    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Mikrofona basılı tutup konuş; bırakınca eklenir, iptal için yukarı kaydır\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur',
+    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the mic key and speak; lift to insert, slide up to cancel\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word\n• The smiley at the left of the strip opens emoji, the clipboard at its right your copied texts\n• ⌫ right after an autocorrection brings back what you typed',
+    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Mikrofona basılı tutup konuş; bırakınca eklenir, iptal için yukarı kaydır\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur\n• Şeridin solundaki gülen yüz emojileri, sağındaki pano kopyaladıklarını açar\n• Otomatik düzeltmeden hemen sonra ⌫ yazdığını geri getirir',
   );
 
   static String get voice => _t('Voice typing', 'Sesle yazma');
   static String get voiceBody => _t(
     'Hold the mic key next to the comma and speak.'
         ' Lift your finger to insert the words.'
+        ' Say "comma", "full stop", "question mark" or "new line" for punctuation.'
         ' Your speech is turned into text on the phone by Android\'s on-device recognizer; nothing is sent anywhere.',
     'Virgülün yanındaki mikrofon tuşuna basılı tut ve konuş.'
         ' Parmağını kaldırınca metin eklenir.'
+        ' Noktalama için "virgül", "nokta", "soru işareti" ya da "yeni satır" de.'
         ' Konuşman Android\'in cihaz üstü tanıyıcısıyla telefonda metne çevrilir; hiçbir yere gönderilmez.',
   );
   static String get mic => _t('Microphone', 'Mikrofon');

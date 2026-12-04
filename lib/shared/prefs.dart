@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'layouts.dart';
 
 /// Keyboard settings as stored by the native side (`KeyboardPrefs.kt`).
@@ -14,6 +16,10 @@ class Prefs {
   static const keySound = 'sound';
   static const keyTheme = 'theme';
   static const keyPalette = 'palette';
+  static const keyAutocorrect = 'autocorrect';
+  static const keyClipHistory = 'clipHistory';
+  static const keyShortcuts = 'shortcuts';
+  static const keyEmojiRecent = 'emojiRecent';
   static const keyKeyHeight = 'keyHeight';
   static const keyLang = 'lang';
   static const keyVoiceLang = 'voiceLang';
@@ -48,6 +54,25 @@ class Prefs {
 
   /// Colour theme id (see keyboardThemes); each has a light and a dark version.
   String get palette => _s(keyPalette, 'classic');
+
+  /// Fix unknown words before a space: Turkish marks and one-letter slips.
+  bool get autocorrect => _b(keyAutocorrect, true);
+
+  /// Keep copied texts for an hour (pinned ones longer), on the phone only.
+  bool get clipHistory => _b(keyClipHistory, true);
+
+  /// Shortcut → text, stored as JSON.
+  Map<String, String> get shortcuts {
+    try {
+      final m = jsonDecode(_s(keyShortcuts, '{}'));
+      return {for (final e in (m as Map).entries) e.key.toString(): e.value.toString()};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Recently used emoji, newest first.
+  List<String> get emojiRecent => _s(keyEmojiRecent, '').split(' ').where((e) => e.isNotEmpty).toList();
 
   /// s | m | l
   String get keyHeight => _s(keyKeyHeight, 'm');

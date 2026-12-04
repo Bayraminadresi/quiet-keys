@@ -22,6 +22,9 @@ enum KeyKind {
 
   /// Microphone: tap to start voice typing.
   voice,
+
+  /// Opens the emoji page.
+  emoji,
 }
 
 class KeyDef {

@@ -103,6 +103,7 @@ object WordStore {
     @Synchronized
     fun clear(context: Context) {
         counts.clear()
+        learnedFold = null
         forms.clear()
         next.clear()
         loaded = true
@@ -116,6 +117,7 @@ object WordStore {
         val k = lower(word)
         counts.remove(k)
         forms.remove(k)
+        learnedFold = null
         next.remove(k)
         for (m in next.values) m.remove(k)
         unsaved++
@@ -131,6 +133,7 @@ object WordStore {
         if (!isWord(word)) return
         load(context)
         val k = lower(word)
+        if (!counts.containsKey(k)) learnedFold = null
         counts[k] = (counts[k] ?: 0) + 1
         if (word != k && !sentenceStart) forms[k] = word
         if (prev != null && isWord(prev)) {
@@ -143,6 +146,7 @@ object WordStore {
     }
 
     private fun prune() {
+        learnedFold = null
         val keep = counts.entries.sortedByDescending { it.value }.take(KEEP_WORDS).map { it.key }.toHashSet()
         counts.keys.retainAll(keep)
         forms.keys.retainAll(keep)
@@ -191,6 +195,96 @@ object WordStore {
                 .map { it.key }
         }
         return ranked.take(n).map { forms[it] ?: it }
+    }
+
+    // ------------------------------------------------------------ autocorrect
+
+    /** Built-in words of a language: lower case → rank (0 = most common) and → how it is written. */
+    private class Dict(val rank: HashMap<String, Int>, val shown: HashMap<String, String>, val byFold: HashMap<String, String>)
+
+    private val dicts = HashMap<String, Dict>()
+
+    private fun dict(context: Context, lang: String): Dict = dicts.getOrPut(lang) {
+        val rank = HashMap<String, Int>()
+        val shown = HashMap<String, String>()
+        val byFold = HashMap<String, String>()
+        dictionary(context, lang).forEachIndexed { i, w ->
+            val k = lower(w)
+            rank.putIfAbsent(k, i)
+            shown.putIfAbsent(k, w)
+            byFold.putIfAbsent(fold(k), k)
+        }
+        Dict(rank, shown, byFold)
+    }
+
+    /** Learned words by their unmarked spelling, most typed first; rebuilt after learning. */
+    private var learnedFold: HashMap<String, String>? = null
+
+    private fun learnedByFold(): HashMap<String, String> = learnedFold ?: HashMap<String, String>().also { m ->
+        for ((k, v) in counts.entries.sortedByDescending { it.value }) m.putIfAbsent(fold(k), k)
+        learnedFold = m
+    }
+
+    /** The word is one the keyboard knows: typed before or in a built-in list. */
+    @Synchronized
+    fun isKnown(context: Context, word: String): Boolean {
+        load(context)
+        val k = lower(word)
+        return counts.containsKey(k) || dict(context, "tr").rank.containsKey(k) || dict(context, "en").rank.containsKey(k)
+    }
+
+    private const val LETTERS = "abcçdefgğhıijklmnoöprsştuüvyzqwx"
+
+    /** Every spelling one slip away: a letter missing, extra, wrong, or two letters swapped. */
+    private fun edits1(w: String): Set<String> {
+        val out = HashSet<String>()
+        for (i in 0..w.length) {
+            if (i < w.length) out += w.removeRange(i, i + 1)
+            if (i < w.length - 1) out += w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2)
+            for (c in LETTERS) {
+                if (i < w.length && c != w[i]) out += w.substring(0, i) + c + w.substring(i + 1)
+                out += w.substring(0, i) + c + w.substring(i)
+            }
+        }
+        return out
+    }
+
+    /**
+     * What an unknown typed word most likely meant (lower case), or null to leave it.
+     * First the same word with its Turkish marks ("cok" → "çok", "gorusuruz" → "görüşürüz"),
+     * then, for words of four letters or more, the most used known word one slip away
+     * ("mrehaba" → "merhaba"). Words typed before always win over the built-in lists.
+     */
+    @Synchronized
+    fun correction(context: Context, word: String, lang: String): String? {
+        load(context)
+        val k = lower(word)
+        if (k.length < 2 || !isWord(k) || isKnown(context, k)) return null
+        val other = if (lang == "tr") "en" else "tr"
+        val f = fold(k)
+        learnedByFold()[f]?.let { return forms[it] ?: it }
+        dict(context, lang).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
+        if (lang == "tr") dict(context, other).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
+        if (k.length < 4) return null
+        var best: String? = null
+        var bestScore = Int.MIN_VALUE
+        val main = dict(context, lang)
+        val second = dict(context, other)
+        for (c in edits1(k)) {
+            // Keep the first letter: slips there are rare, and changing it changes the word too much.
+            if (c.isEmpty() || fold(c.substring(0, 1)) != f.substring(0, 1)) continue
+            val score = when {
+                counts.containsKey(c) -> 1_000_000 + (counts[c] ?: 0)
+                main.rank.containsKey(c) -> 500_000 - main.rank[c]!!
+                second.rank.containsKey(c) -> 100_000 - second.rank[c]!!
+                else -> continue
+            }
+            if (score > bestScore) {
+                bestScore = score
+                best = c
+            }
+        }
+        return best?.let { forms[it] ?: main.shown[it] ?: second.shown[it] ?: it }
     }
 
     /** Letters, with an apostrophe inside for Turkish suffixes ("Ali'nin"); 2 to 32 long. */

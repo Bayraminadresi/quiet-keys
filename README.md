@@ -24,6 +24,11 @@ Pick one in the app, and choose which ones you can switch between: hold **?123**
 - Double-tap ⇧ for caps lock. Hold ⌫ to keep deleting, or slide left from ⌫ to select whole words and delete them when you let go.
 - Symbol pages with ₺, a number pad for number and phone fields, and an Enter key that shows Search, Send, Next or Done when the app asks for it.
 - **Word suggestions** in a row above the keys, learned from what you have typed before: completions of the word you are typing, and the word that usually comes next. Tap one to use it, hold it to forget the word. Can be turned off.
+  The last word before an app's own send button is learned too, once the field empties.
+- **Autocorrect**: space fixes a word typed without Turkish marks ("cok" → "çok", "gorusuruz" → "görüşürüz") or with one slip ("mrehaba" → "merhaba"). Words you have typed before win. ⌫ right after brings back what you typed. Names in mid-sentence are left alone. Can be turned off.
+- **Emoji**: the smiley at the left of the suggestion strip opens an emoji page with recent emoji and eight categories; matching words ("kalp", "love") also offer an emoji in the strip.
+- **Clipboard history**: the clipboard icon at the right of the strip shows what you copied in the last hour; pin an item to keep it. Stored only on the phone, items Android marks as sensitive (passwords) are skipped. Can be turned off.
+- **Text shortcuts**: set "adr" → your address in Settings; typing the shortcut offers the text first in the strip.
 - Light, dark or system theme, a slider for the keyboard height, an optional number row along the top, optional vibration and sound. Settings in English and Turkish.
 
 ## Moving the cursor
@@ -34,6 +39,8 @@ Pick one in the app, and choose which ones you can switch between: hold **?123**
 ## Voice typing
 
 Hold the 🎤 key next to the comma and speak; lift your finger to insert the words, or slide up first to cancel (slide back down to keep them). A quick tap keeps it listening hands-free; tap the panel to finish. Pauses do not stop the recording.
+
+Say punctuation as words: "virgül", "nokta", "soru işareti", "ünlem", "iki nokta", "yeni satır" (English: "comma", "full stop", "question mark", "new line"…). The word after a full stop gets a capital.
 
 Speech is recognised **on the phone** by Android's on-device recognizer, so it works in airplane mode. Setup in the app takes two taps: allow the microphone, then download the offline speech pack for Turkish or English (Android downloads it once; Quiet Keys itself has no internet access). Voice typing needs Android 12 or newer and a phone with on-device recognition (most phones with Google services).
 

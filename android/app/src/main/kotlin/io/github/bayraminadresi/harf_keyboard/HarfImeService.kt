@@ -47,7 +47,16 @@ class HarfImeService : InputMethodService() {
     /** Where the space added after a picked suggestion ends, so punctuation can replace it. */
     private var autoSpaceAt = -1
 
-    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
+    /** The word being typed right now, so it can still be learned if the app sends and clears the field. */
+    private var pending: WordContext? = null
+
+    /** The last autocorrection, undone by ⌫ right after it. */
+    private class Fix(val original: String, val fixed: String, var sep: String = "")
+    private var lastFix: Fix? = null
+
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        // Turning clipboard history off forgets what it kept.
+        if (key == "clipHistory" && !p.getBoolean("clipHistory", true)) ClipStore.clearAll(this)
         channel.invokeMethod("prefs", KeyboardPrefs.toMap(this, p))
     }
 
@@ -72,10 +81,14 @@ class HarfImeService : InputMethodService() {
         )
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         Thread { WordStore.load(this) }.start()
+        ClipStore.start(this) { prefs.getBoolean("clipHistory", true) }
         voice = VoiceInput(this, object : VoiceInput.Events {
             override fun onLevel(level: Float) = channel.invokeMethod("voiceLevel", level.toDouble())
             override fun onText(finalText: String, partial: String) =
-                channel.invokeMethod("voiceText", mapOf("final" to finalText, "partial" to partial))
+                channel.invokeMethod(
+                    "voiceText",
+                    mapOf("final" to TextTools.voiceCommands(finalText, voiceTurkish()), "partial" to TextTools.voiceCommands(partial, voiceTurkish())),
+                )
             override fun onDone(text: String) {
                 commitVoice(text)
                 channel.invokeMethod("voiceDone", mapOf("text" to text, "caps" to capsMode()))
@@ -86,6 +99,7 @@ class HarfImeService : InputMethodService() {
 
     override fun onDestroy() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        ClipStore.stop(this)
         voice.cancel()
         flutterView?.detachFromFlutterEngine()
         engine.destroy()
@@ -111,7 +125,9 @@ class HarfImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         selStart = info.initialSelStart.coerceAtLeast(0)
         selEnd = info.initialSelEnd.coerceAtLeast(0)
+        if (restarting) learnPendingIfCleared() else pending = null
         autoSpaceAt = -1
+        lastFix = null
         engine.lifecycleChannel.appIsResumed()
         channel.invokeMethod("start", editorMap(info))
         pushSuggestions()
@@ -133,6 +149,7 @@ class HarfImeService : InputMethodService() {
         selStart = newSelStart
         selEnd = newSelEnd
         if (newSelStart != autoSpaceAt) autoSpaceAt = -1
+        if (newSelStart == 0 && newSelEnd == 0) learnPendingIfCleared()
         channel.invokeMethod("caps", capsMode())
         pushSuggestions()
     }
@@ -149,7 +166,10 @@ class HarfImeService : InputMethodService() {
             }
             "commit" -> {
                 val text = args as String
-                if (text.isNotEmpty() && text.all { it in SEPARATORS }) learnTypedWord()
+                val separator = text.isNotEmpty() && text.all { it in SEPARATORS }
+                val fix = if (separator) autocorrect() else null
+                if (separator) learnTypedWord()
+                lastFix = null
                 if (text.length == 1 && text[0] in PUNCTUATION && autoSpaceAt == selStart && autoSpaceAt > 0 &&
                     ic?.getTextBeforeCursor(1, 0)?.toString() == " "
                 ) {
@@ -161,12 +181,28 @@ class HarfImeService : InputMethodService() {
                 } else {
                     ic?.commitText(text, 1)
                 }
+                if (fix != null) lastFix = fix.also { it.sep = text }
                 autoSpaceAt = -1
                 return capsMode()
             }
             "pick" -> {
-                pick(args as String)
+                lastFix = null
+                val w = args as String
+                if (TextTools.isEmoji(w)) pickEmoji(w) else pick(w)
                 return capsMode()
+            }
+            "clips" -> return ClipStore.list(this)
+            "pinClip" -> {
+                ClipStore.togglePin(this, (args as Number).toLong())
+                return ClipStore.list(this)
+            }
+            "deleteClip" -> {
+                ClipStore.remove(this, (args as Number).toLong())
+                return ClipStore.list(this)
+            }
+            "clearClips" -> {
+                ClipStore.clear(this)
+                return ClipStore.list(this)
             }
             "forget" -> {
                 WordStore.forget(this, args as String)
@@ -174,7 +210,7 @@ class HarfImeService : InputMethodService() {
                 return null
             }
             "delete" -> {
-                deleteBackward()
+                if (!undoFix()) deleteBackward()
                 return capsMode()
             }
             "doubleSpace" -> {
@@ -312,17 +348,95 @@ class HarfImeService : InputMethodService() {
         if (learnField && suggestionsOn()) WordStore.learn(this, c.prev, word, c.sentenceStart)
     }
 
-    /** Sends the strip its words: completions of the word being typed, or likely next words. */
+    private fun autocorrectOn() = prefs.getBoolean("autocorrect", true)
+
+    private fun lang() = if (prefs.getString("layout", "f") == "q") "en" else "tr"
+
+    private fun voiceTurkish() = !(prefs.getString("voiceLang", "tr-TR") ?: "tr-TR").startsWith("en")
+
+    /** [fix] written the way [typed] was: all capitals, first capital, or as the fix has it. */
+    private fun matchCase(typed: String, fix: String): String = when {
+        typed.length > 1 && typed == WordStore.upper(typed) -> WordStore.upper(fix)
+        typed[0].isUpperCase() -> WordStore.capitalize(fix)
+        else -> fix
+    }
+
+    /**
+     * Before a space or punctuation: replaces an unknown word just typed with what it most
+     * likely meant. Leaves names alone (a capital in the middle of a sentence) and shortcuts.
+     */
+    private fun autocorrect(): Fix? {
+        if (!suggestField || !suggestionsOn() || !autocorrectOn()) return null
+        val ic = currentInputConnection ?: return null
+        if (selStart != selEnd) return null
+        val after = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
+        if (after.isNotEmpty() && after[0].isLetter()) return null
+        val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: return null)
+        val w = c.prefix
+        if (w.length < 2) return null
+        if (w[0].isUpperCase() && !c.sentenceStart && w != WordStore.upper(w)) return null
+        if (TextTools.shortcuts(prefs).containsKey(WordStore.lower(w))) return null
+        val fixed = matchCase(w, WordStore.correction(this, w, lang()) ?: return null)
+        if (fixed == w) return null
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(w.length, 0)
+        ic.commitText(fixed, 1)
+        ic.endBatchEdit()
+        return Fix(w, fixed)
+    }
+
+    /** ⌫ right after an autocorrection brings back what was typed, and remembers it. */
+    private fun undoFix(): Boolean {
+        val f = lastFix ?: return false
+        lastFix = null
+        val ic = currentInputConnection ?: return false
+        if (selStart != selEnd) return false
+        val tail = f.fixed + f.sep
+        if (ic.getTextBeforeCursor(tail.length, 0)?.toString() != tail) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(tail.length, 0)
+        ic.commitText(f.original, 1)
+        ic.endBatchEdit()
+        if (learnField && suggestionsOn()) WordStore.learn(this, null, f.original, false)
+        return true
+    }
+
+    /** The field was emptied (the app sent the message): learn the last word, which had no space after it. */
+    private fun learnPendingIfCleared() {
+        val p = pending ?: return
+        pending = null
+        if (!learnField || !suggestionsOn()) return
+        val ic = currentInputConnection ?: return
+        if (!ic.getTextBeforeCursor(1, 0).isNullOrEmpty() || !ic.getTextAfterCursor(1, 0).isNullOrEmpty()) return
+        WordStore.learn(this, p.prev, p.prefix, p.sentenceStart)
+    }
+
+    /** An emoji from the strip goes after the word being typed, which is learned first. */
+    private fun pickEmoji(emoji: String) {
+        val ic = currentInputConnection ?: return
+        learnTypedWord()
+        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        val lead = if (before.isNotEmpty() && !before[0].isWhitespace()) " " else ""
+        ic.commitText("$lead$emoji ", 1)
+    }
+
+    /**
+     * Sends the strip its words, best first: a text shortcut, the autocorrection, completions
+     * or likely next words, the word as typed when it is unknown, and an emoji for the word.
+     */
     private fun pushSuggestions() {
+        pending = null
         if (!suggestField || !suggestionsOn()) return
         val ic = currentInputConnection ?: return
         var words = emptyList<String>()
+        var fix = false
         if (selStart == selEnd) {
             val after = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
             if (after.isEmpty() || !after[0].isLetter()) {
                 val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: "")
-                val lang = if (prefs.getString("layout", "f") == "q") "en" else "tr"
-                words = WordStore.suggest(this, c.prev, c.prefix, lang).map { w ->
+                if (c.prefix.isNotEmpty()) pending = c
+                val lang = lang()
+                val completions = WordStore.suggest(this, c.prev, c.prefix, lang).map { w ->
                     when {
                         c.prefix.length > 1 && c.prefix == WordStore.upper(c.prefix) -> WordStore.upper(w)
                         c.prefix.isNotEmpty() && c.prefix[0].isUpperCase() -> WordStore.capitalize(w)
@@ -330,14 +444,36 @@ class HarfImeService : InputMethodService() {
                         else -> w
                     }
                 }
+                val out = ArrayList<String>()
+                fun add(w: String) {
+                    if (out.none { WordStore.lower(it) == WordStore.lower(w) }) out += w
+                }
+                val shortcut = if (c.prefix.isNotEmpty()) TextTools.shortcuts(prefs)[WordStore.lower(c.prefix)] else null
+                if (shortcut != null) add(shortcut)
+                val unknown = c.prefix.length >= 2 && !WordStore.isKnown(this, c.prefix)
+                if (shortcut == null && unknown && autocorrectOn() &&
+                    !(c.prefix[0].isUpperCase() && !c.sentenceStart && c.prefix != WordStore.upper(c.prefix))
+                ) {
+                    WordStore.correction(this, c.prefix, lang)?.let {
+                        add(matchCase(c.prefix, it))
+                        fix = true
+                        // Keep what was typed one tap away, to refuse the correction.
+                        add(c.prefix)
+                    }
+                }
+                for (w in completions) add(w)
                 // Nothing (or little) to offer for an unknown word: show the word itself, so a tap
                 // writes it with a space and the keyboard learns it for next time.
-                if (c.prefix.length >= 2 && words.size < 3 && words.none { WordStore.lower(it) == WordStore.lower(c.prefix) }) {
-                    words = words + c.prefix
+                if (unknown && out.size < 3) add(c.prefix)
+                val emoji = TextTools.emojiFor(c.prefix).firstOrNull()
+                if (emoji != null) {
+                    while (out.size > 2) out.removeAt(out.size - 1)
+                    out += emoji
                 }
+                words = out.take(3)
             }
         }
-        channel.invokeMethod("suggestions", words)
+        channel.invokeMethod("suggestions", mapOf("words" to words, "fix" to fix))
     }
 
     /** Moves the cursor one character (one code point) left or right; with [select], extends the selection. */
@@ -411,16 +547,16 @@ class HarfImeService : InputMethodService() {
     /** Inserts dictated text with a space before it when needed, and a capital at a sentence start. */
     private fun commitVoice(raw: String) {
         val ic = currentInputConnection ?: return
-        var text = raw.trim()
+        var text = TextTools.voiceCommands(raw, voiceTurkish()).trim()
         if (text.isEmpty()) return
         val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
         if (capsMode() != 0) {
-            val turkish = !prefs.getString("voiceLang", "tr-TR")!!.startsWith("en")
+            val turkish = voiceTurkish()
             val first = text.substring(0, 1)
             val up = if (turkish) first.uppercase(java.util.Locale.forLanguageTag("tr")) else first.uppercase()
             text = up + text.substring(1)
         }
-        if (before.isNotEmpty() && !before[0].isWhitespace()) text = " $text"
+        if (before.isNotEmpty() && !before[0].isWhitespace() && text[0] !in ".,?!:;\n") text = " $text"
         ic.commitText(text, 1)
     }
 

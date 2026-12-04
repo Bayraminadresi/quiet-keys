@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
+import 'clip_panel.dart';
+import 'emoji_panel.dart';
 import 'keyboard_theme.dart';
 import 'keyboard_widgets.dart';
 import 'voice_panel.dart';
@@ -18,7 +20,7 @@ class KeyboardApp extends StatefulWidget {
   State<KeyboardApp> createState() => _KeyboardAppState();
 }
 
-enum _Page { letters, symbols, symbols2 }
+enum _Page { letters, symbols, symbols2, emoji, clips }
 
 enum _Shift { off, once, locked }
 
@@ -65,6 +67,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
   Prefs _prefs = const Prefs({});
   KbLayout _layout = KbLayout.f;
   _Page _page = _Page.letters;
+
+  /// The middle suggestion is an autocorrection: space will put it in.
+  bool _fix = false;
+  List<ClipItem> _clips = const [];
   _Shift _shift = _Shift.off;
   DateTime _lastShiftTap = DateTime(0);
   String _kind = 'text';
@@ -137,10 +143,13 @@ class _KeyboardAppState extends State<KeyboardApp> {
       case 'prefs':
         _applyPrefs(Prefs.fromDynamic(call.arguments));
       case 'suggestions':
-        final list = List<String>.from(call.arguments as List);
-        if (list.join('\u0000') != _suggestions.join('\u0000')) {
+        final m = call.arguments as Map;
+        final list = List<String>.from(m['words'] as List);
+        final fix = m['fix'] == true;
+        if (list.join('\u0000') != _suggestions.join('\u0000') || fix != _fix) {
           setState(() {
             _suggestions = list;
+            _fix = fix;
           });
         }
       case 'voiceLevel':
@@ -204,7 +213,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     if (_kind == 'phone') return phonePad;
     final rows = <List<KeyDef>>[];
     switch (_page) {
-      case _Page.letters:
+      case _Page.letters || _Page.emoji || _Page.clips:
         if (_prefs.numberRow) {
           // Digits stretch to the width of the widest letter row: no gaps at the sides.
           final w =
@@ -241,9 +250,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
           ? const KeyDef.special(KeyKind.symbols, text: '?123')
           : const KeyDef.special(KeyKind.letters, text: 'ABC'),
       comma,
-      // A visible microphone key in ordinary text fields (holding the comma still works too).
-      if (_kind == 'text' && !_password)
-        const KeyDef.special(KeyKind.voice, width: 1),
+      // A visible microphone key in ordinary text fields (holding the comma still works too);
+      // on the symbol pages the same place opens the emoji.
+      if (_page == _Page.letters && _kind == 'text' && !_password)
+        const KeyDef.special(KeyKind.voice, width: 1)
+      else if (_page != _Page.letters && !_password)
+        const KeyDef.special(KeyKind.emoji, width: 1),
     ];
     final right = [
       KeyDef(
@@ -415,6 +427,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
         _cycleLayout();
       case KeyKind.voice:
         break;
+      case KeyKind.emoji:
+        setState(() => _page = _Page.emoji);
       case KeyKind.delete:
         break;
     }
@@ -698,6 +712,29 @@ class _KeyboardAppState extends State<KeyboardApp> {
     _channel.invokeMethod('setPref', {'key': Prefs.keyLayout, 'value': l.name});
   }
 
+  void _typeEmoji(String e) {
+    _feedback('key');
+    _channel.invokeMethod('commit', e);
+    final recent = [e, ..._prefs.emojiRecent.where((x) => x != e)].take(32).join(' ');
+    _channel.invokeMethod('setPref', {'key': Prefs.keyEmojiRecent, 'value': recent});
+  }
+
+  Future<void> _openClips() async {
+    _feedback('key');
+    final raw = await _channel.invokeMethod('clips');
+    if (!mounted) return;
+    setState(() {
+      _clips = ClipItem.fromList(raw);
+      _page = _Page.clips;
+    });
+  }
+
+  Future<void> _clipCall(String method, Object? arg) async {
+    _feedback('key');
+    final raw = await _channel.invokeMethod(method, arg);
+    if (mounted) setState(() => _clips = ClipItem.fromList(raw));
+  }
+
   void _pick(String word) {
     _feedback('key');
     _channel.invokeMethod<int>('pick', word).then((caps) {
@@ -894,13 +931,37 @@ class _KeyboardAppState extends State<KeyboardApp> {
                           if (strip > 0)
                             SizedBox(height: strip, child: _strip(th)),
                           Expanded(
-                            child: _keyboard(
-                              th,
-                              rows,
-                              keyH,
-                              topPad,
-                              keysHeight,
-                            ),
+                            child: switch (_page) {
+                              _Page.emoji => EmojiPanel(
+                                  colors: th,
+                                  recent: _prefs.emojiRecent,
+                                  t: _t,
+                                  bottomInset: navInset,
+                                  onEmoji: _typeEmoji,
+                                  onDelete: () {
+                                    _feedback('delete');
+                                    _delete();
+                                  },
+                                  onBack: () => setState(() => _page = _Page.letters),
+                                ),
+                              _Page.clips => ClipPanel(
+                                  colors: th,
+                                  clips: _clips,
+                                  enabled: _prefs.clipHistory,
+                                  t: _t,
+                                  bottomInset: navInset,
+                                  onPaste: (c) {
+                                    _feedback('key');
+                                    _channel.invokeMethod('commit', c.text);
+                                    setState(() => _page = _Page.letters);
+                                  },
+                                  onPin: (c) => _clipCall('pinClip', c.id),
+                                  onRemove: (c) => _clipCall('deleteClip', c.id),
+                                  onClear: () => _clipCall('clearClips', null),
+                                  onBack: () => setState(() => _page = _Page.letters),
+                                ),
+                              _ => _keyboard(th, rows, keyH, topPad, keysHeight),
+                            },
                           ),
                         ],
                       ),
@@ -1045,7 +1106,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: th.text,
+                color: best && _fix ? th.accent : th.text,
                 fontSize: 16,
                 fontWeight: best ? FontWeight.w600 : FontWeight.w400,
               ),
@@ -1053,6 +1114,11 @@ class _KeyboardAppState extends State<KeyboardApp> {
           ),
         ),
       ),
+    );
+    Widget tool(IconData icon, VoidCallback onTap) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(width: 40, height: double.infinity, child: Icon(icon, size: 21, color: th.subtle)),
     );
     Widget divider() => Container(
       width: 1,
@@ -1066,11 +1132,16 @@ class _KeyboardAppState extends State<KeyboardApp> {
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Row(
           children: [
+            tool(Icons.emoji_emotions_outlined, () {
+              _feedback('key');
+              setState(() => _page = _page == _Page.emoji ? _Page.letters : _Page.emoji);
+            }),
             slot(order[0], false),
             divider(),
             slot(order[1], true),
             divider(),
             slot(order[2], false),
+            tool(Icons.content_paste, () => _page == _Page.clips ? setState(() => _page = _Page.letters) : _openClips()),
           ],
         ),
       ),
@@ -1099,6 +1170,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       _shift == _Shift.locked ? Icons.keyboard_capslock : Icons.arrow_upward,
     KeyKind.delete => Icons.backspace_outlined,
     KeyKind.voice => Icons.mic_none,
+    KeyKind.emoji => Icons.emoji_emotions_outlined,
     KeyKind.layout =>
       _prefs.enabledLayouts.length > 1
           ? Icons.language
