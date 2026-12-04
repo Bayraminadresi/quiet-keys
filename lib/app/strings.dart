@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.13.1';
+  static const appVersion = '1.14.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -60,6 +60,11 @@ class S {
   static String get feedback => _t('Key press', 'Tuşa basınca');
   static String get vibrate => _t('Vibrate', 'Titreşim');
   static String get sound => _t('Sound', 'Ses');
+  static String get vibrateStyle => _t('Vibration feel', 'Titreşim hissi');
+  static String get vibrateLight => _t('Light', 'Hafif');
+  static String get vibrateClick => _t('Click', 'Tık');
+  static String get vibrateRich => _t('Rich', 'Doygun');
+  static String get vibrateCrisp => _t('Crisp', 'Keskin');
 
   static String get look => _t('Appearance', 'Görünüm');
   static String get theme => _t('Light or dark', 'Açık veya koyu');

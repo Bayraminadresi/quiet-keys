@@ -46,6 +46,10 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "imeStatus" -> result.success(imeStatus())
+                "previewVibrate" -> {
+                    Haptics.play(this, call.argument<String>("style") ?: Haptics.DEFAULT)
+                    result.success(null)
+                }
                 "openImeSettings" -> {
                     startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success(null)

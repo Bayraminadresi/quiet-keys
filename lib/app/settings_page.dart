@@ -31,6 +31,8 @@ class AppBridge {
       await _ch.invokeMethod<bool>('requestMic') ?? false;
   static Future<bool> downloadPack(String lang) async =>
       await _ch.invokeMethod<bool>('downloadPack', {'lang': lang}) ?? false;
+  static Future<void> previewVibrate(String style) =>
+      _ch.invokeMethod('previewVibrate', {'style': style});
   static Future<void> openAppSettings() => _ch.invokeMethod('openAppSettings');
   static Future<bool> shareText(String text) async => await _ch.invokeMethod<bool>('shareText', {'text': text}) ?? false;
   static Future<bool> shareApk(String name) async => await _ch.invokeMethod<bool>('shareApk', {'name': name}) ?? false;
@@ -434,6 +436,21 @@ class _SettingsPageState extends State<SettingsPage> {
             value: _p.vibrate,
             onChanged: (v) => _set(Prefs.keyVibrate, v),
           ),
+          if (_p.vibrate)
+            _Segmented(
+              title: S.vibrateStyle,
+              value: _p.vibrateStyle,
+              options: {
+                'light': S.vibrateLight,
+                'click': S.vibrateClick,
+                'rich': S.vibrateRich,
+                'crisp': S.vibrateCrisp,
+              },
+              onChanged: (v) {
+                _set(Prefs.keyVibrateStyle, v);
+                AppBridge.previewVibrate(v);
+              },
+            ),
           SwitchListTile(
             title: Text(S.sound),
             value: _p.sound,

@@ -17,6 +17,7 @@ class Prefs {
   static const keyTheme = 'theme';
   static const keyPalette = 'palette';
   static const keyAutocorrect = 'autocorrect';
+  static const keyVibrateStyle = 'vibrateStyle';
   static const keyFilterOffensive = 'filterOffensive';
   static const keyClipHistory = 'clipHistory';
   static const keyShortcuts = 'shortcuts';
@@ -58,6 +59,9 @@ class Prefs {
 
   /// Fix unknown words before a space: Turkish marks and one-letter slips.
   bool get autocorrect => _b(keyAutocorrect, true);
+
+  /// How a key press feels: light, click, rich or crisp.
+  String get vibrateStyle => _s(keyVibrateStyle, 'rich');
 
   /// Keep offensive words out of suggestions and voice typing.
   bool get filterOffensive => _b(keyFilterOffensive, true);
