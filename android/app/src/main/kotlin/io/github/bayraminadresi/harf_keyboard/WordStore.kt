@@ -1,0 +1,153 @@
+package io.github.bayraminadresi.harf_keyboard
+
+import android.content.Context
+import java.io.File
+import java.util.Locale
+
+/**
+ * Words learned from what the person types, for the suggestion strip.
+ *
+ * Kept only in the app's private storage on this phone (the app has no internet permission
+ * and is excluded from backups). Stores how often each word was typed and which word tends
+ * to follow which, nothing else: no sentences, no fields, no apps.
+ */
+object WordStore {
+    private val TR: Locale = Locale.forLanguageTag("tr")
+    private const val FILE = "learned_words.tsv"
+    private const val MAX_WORDS = 30000
+    private const val KEEP_WORDS = 20000
+    private const val MAX_NEXT = 24
+
+    /** lower-case word → times typed */
+    private val counts = HashMap<String, Int>()
+
+    /** lower-case word → how it is written when it is not just lower case (names: "İstanbul") */
+    private val forms = HashMap<String, String>()
+
+    /** lower-case word → (following word → times) */
+    private val next = HashMap<String, HashMap<String, Int>>()
+
+    private var loaded = false
+    private var unsaved = 0
+
+    fun lower(s: String): String = s.lowercase(TR)
+
+    @Synchronized
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        val f = File(context.filesDir, FILE)
+        if (!f.exists()) return
+        runCatching {
+            f.forEachLine { line ->
+                val p = line.split('\t')
+                when {
+                    p.size == 3 && p[0] == "w" -> counts[p[1]] = p[2].toIntOrNull() ?: 1
+                    p.size == 3 && p[0] == "f" -> forms[p[1]] = p[2]
+                    p.size == 4 && p[0] == "n" -> next.getOrPut(p[1]) { HashMap() }[p[2]] = p[3].toIntOrNull() ?: 1
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    fun save(context: Context) {
+        if (unsaved == 0) return
+        unsaved = 0
+        val tmp = File(context.filesDir, "$FILE.tmp")
+        runCatching {
+            tmp.bufferedWriter().use { w ->
+                for ((k, v) in counts) w.append("w\t").append(k).append('\t').append(v.toString()).append('\n')
+                for ((k, v) in forms) w.append("f\t").append(k).append('\t').append(v).append('\n')
+                for ((a, m) in next) for ((b, v) in m) {
+                    w.append("n\t").append(a).append('\t').append(b).append('\t').append(v.toString()).append('\n')
+                }
+            }
+            tmp.renameTo(File(context.filesDir, FILE))
+        }
+    }
+
+    @Synchronized
+    fun size(context: Context): Int {
+        load(context)
+        return counts.size
+    }
+
+    @Synchronized
+    fun clear(context: Context) {
+        counts.clear()
+        forms.clear()
+        next.clear()
+        loaded = true
+        unsaved = 0
+        File(context.filesDir, FILE).delete()
+    }
+
+    /** Forgets one word (long press on a suggestion). */
+    @Synchronized
+    fun forget(context: Context, word: String) {
+        val k = lower(word)
+        counts.remove(k)
+        forms.remove(k)
+        next.remove(k)
+        for (m in next.values) m.remove(k)
+        unsaved++
+        save(context)
+    }
+
+    /**
+     * Learns [word], typed after [prev] (null at the start of a sentence or after punctuation).
+     * [sentenceStart] tells a capital that only starts a sentence from a name's capital.
+     */
+    @Synchronized
+    fun learn(context: Context, prev: String?, word: String, sentenceStart: Boolean) {
+        if (!isWord(word)) return
+        load(context)
+        val k = lower(word)
+        counts[k] = (counts[k] ?: 0) + 1
+        if (word != k && !sentenceStart) forms[k] = word
+        if (prev != null && isWord(prev)) {
+            val m = next.getOrPut(lower(prev)) { HashMap() }
+            m[k] = (m[k] ?: 0) + 1
+            if (m.size > MAX_NEXT) m.remove(m.minByOrNull { it.value }!!.key)
+        }
+        if (counts.size > MAX_WORDS) prune()
+        if (++unsaved >= 20) save(context)
+    }
+
+    private fun prune() {
+        val keep = counts.entries.sortedByDescending { it.value }.take(KEEP_WORDS).map { it.key }.toHashSet()
+        counts.keys.retainAll(keep)
+        forms.keys.retainAll(keep)
+        next.keys.retainAll(keep)
+        for (m in next.values) m.keys.retainAll(keep)
+    }
+
+    /**
+     * Up to [n] words: completions of [prefix] when something is typed, otherwise the words
+     * that usually follow [prev]. Best first.
+     */
+    @Synchronized
+    fun suggest(context: Context, prev: String?, prefix: String, n: Int = 3): List<String> {
+        load(context)
+        val after = prev?.let { next[lower(it)] }
+        val ranked: List<String> = if (prefix.isEmpty()) {
+            after?.entries?.sortedByDescending { it.value }?.map { it.key } ?: emptyList()
+        } else {
+            val p = lower(prefix)
+            counts.entries
+                .filter { it.key.length > p.length && it.key.startsWith(p) }
+                .sortedByDescending { it.value + 6 * (after?.get(it.key) ?: 0) }
+                .map { it.key }
+        }
+        return ranked.take(n).map { forms[it] ?: it }
+    }
+
+    /** Letters, with an apostrophe inside for Turkish suffixes ("Ali'nin"); 2 to 32 long. */
+    fun isWord(s: String): Boolean =
+        s.length in 2..32 && s[0].isLetter() && s.last().isLetter() && s.all { it.isLetter() || it == '\'' || it == '’' }
+
+    fun capitalize(s: String): String = if (s.isEmpty()) s else s.substring(0, 1).uppercase(TR) + s.substring(1)
+
+    fun upper(s: String): String = s.uppercase(TR)
+}

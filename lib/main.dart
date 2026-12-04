@@ -18,7 +18,14 @@ void main() {
 @pragma('vm:entry-point')
 void keyboardMain() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(Builder(builder: (context) => MediaQuery.fromView(view: View.of(context), child: const KeyboardApp())));
+  runApp(
+    Builder(
+      builder: (context) => MediaQuery.fromView(
+        view: View.of(context),
+        child: const KeyboardApp(),
+      ),
+    ),
+  );
 }
 
 class HarfApp extends StatefulWidget {
@@ -52,7 +59,9 @@ class _HarfAppState extends State<HarfApp> {
   }
 
   void _onLang() {
-    if (S.langChanged.value != _lang) setState(() => _lang = S.langChanged.value);
+    if (S.langChanged.value != _lang) {
+      setState(() => _lang = S.langChanged.value);
+    }
   }
 
   void _onPrefs(Prefs p) {
@@ -67,7 +76,8 @@ class _HarfAppState extends State<HarfApp> {
   @override
   Widget build(BuildContext context) {
     S.lang = _lang;
-    ThemeData theme(Brightness b) => ThemeData(colorSchemeSeed: harfAccent, brightness: b);
+    ThemeData theme(Brightness b) =>
+        ThemeData(colorSchemeSeed: harfAccent, brightness: b);
     return MaterialApp(
       title: S.appName,
       debugShowCheckedModeBanner: false,

@@ -7,7 +7,19 @@ KbLayout layoutFromName(String? s) =>
     KbLayout.values.firstWhere((l) => l.name == s, orElse: () => KbLayout.f);
 
 /// What a key does.
-enum KeyKind { char, shift, delete, space, enter, symbols, letters, symbols2, layout, digit, comma }
+enum KeyKind {
+  char,
+  shift,
+  delete,
+  space,
+  enter,
+  symbols,
+  letters,
+  symbols2,
+  layout,
+  digit,
+  comma,
+}
 
 class KeyDef {
   final KeyKind kind;
@@ -21,10 +33,21 @@ class KeyDef {
   /// Relative width; a normal letter key is 1.
   final double width;
 
-  const KeyDef(this.text, {this.alts = const [], this.width = 1, this.kind = KeyKind.char});
-  const KeyDef.special(this.kind, {this.width = 1.5, this.text = '', this.alts = const []});
+  const KeyDef(
+    this.text, {
+    this.alts = const [],
+    this.width = 1,
+    this.kind = KeyKind.char,
+  });
+  const KeyDef.special(
+    this.kind, {
+    this.width = 1.5,
+    this.text = '',
+    this.alts = const [],
+  });
 
-  bool get isChar => kind == KeyKind.char || kind == KeyKind.digit || kind == KeyKind.comma;
+  bool get isChar =>
+      kind == KeyKind.char || kind == KeyKind.digit || kind == KeyKind.comma;
 }
 
 class KeyboardLayout {
@@ -52,8 +75,9 @@ List<KeyDef> _topRow(List<String> letters, Map<String, List<String>> extra) {
   ];
 }
 
-List<KeyDef> _row(List<String> letters, Map<String, List<String>> extra) =>
-    [for (final l in letters) KeyDef(l, alts: extra[l] ?? const [])];
+List<KeyDef> _row(List<String> letters, Map<String, List<String>> extra) => [
+  for (final l in letters) KeyDef(l, alts: extra[l] ?? const []),
+];
 
 const _trExtra = <String, List<String>>{
   'a': ['â'],
@@ -102,17 +126,30 @@ final layoutQ = KeyboardLayout(KbLayout.q, 'English', false, [
 ]);
 
 KeyboardLayout layoutFor(KbLayout id) => switch (id) {
-      KbLayout.f => layoutF,
-      KbLayout.trq => layoutTrQ,
-      KbLayout.q => layoutQ,
-    };
+  KbLayout.f => layoutF,
+  KbLayout.trq => layoutTrQ,
+  KbLayout.q => layoutQ,
+};
 
 final numberRow = [for (final d in _digits) KeyDef(d, kind: KeyKind.digit)];
 
 List<KeyDef> _sym(String s) => [for (final c in s.split(' ')) KeyDef(c)];
 
 final symbolRows1 = <List<KeyDef>>[
-  [for (final d in _digits) KeyDef(d, kind: KeyKind.digit, alts: d == '1' ? ['¹', '½'] : d == '2' ? ['²'] : d == '3' ? ['³'] : const [])],
+  [
+    for (final d in _digits)
+      KeyDef(
+        d,
+        kind: KeyKind.digit,
+        alts: d == '1'
+            ? ['¹', '½']
+            : d == '2'
+            ? ['²']
+            : d == '3'
+            ? ['³']
+            : const [],
+      ),
+  ],
   [
     const KeyDef('@'),
     const KeyDef('#'),
@@ -150,17 +187,57 @@ final symbolRows2 = <List<KeyDef>>[
 
 /// Number fields: a 4-column pad.
 final numberPad = <List<KeyDef>>[
-  [const KeyDef('1', kind: KeyKind.digit), const KeyDef('2', kind: KeyKind.digit), const KeyDef('3', kind: KeyKind.digit), const KeyDef('-', alts: ['+'])],
-  [const KeyDef('4', kind: KeyKind.digit), const KeyDef('5', kind: KeyKind.digit), const KeyDef('6', kind: KeyKind.digit), const KeyDef.special(KeyKind.space, width: 1)],
-  [const KeyDef('7', kind: KeyKind.digit), const KeyDef('8', kind: KeyKind.digit), const KeyDef('9', kind: KeyKind.digit), const KeyDef.special(KeyKind.delete, width: 1)],
-  [const KeyDef(',', alts: ['/', ':']), const KeyDef('0', kind: KeyKind.digit), const KeyDef('.'), const KeyDef.special(KeyKind.enter, width: 1)],
+  [
+    const KeyDef('1', kind: KeyKind.digit),
+    const KeyDef('2', kind: KeyKind.digit),
+    const KeyDef('3', kind: KeyKind.digit),
+    const KeyDef('-', alts: ['+']),
+  ],
+  [
+    const KeyDef('4', kind: KeyKind.digit),
+    const KeyDef('5', kind: KeyKind.digit),
+    const KeyDef('6', kind: KeyKind.digit),
+    const KeyDef.special(KeyKind.space, width: 1),
+  ],
+  [
+    const KeyDef('7', kind: KeyKind.digit),
+    const KeyDef('8', kind: KeyKind.digit),
+    const KeyDef('9', kind: KeyKind.digit),
+    const KeyDef.special(KeyKind.delete, width: 1),
+  ],
+  [
+    const KeyDef(',', alts: ['/', ':']),
+    const KeyDef('0', kind: KeyKind.digit),
+    const KeyDef('.'),
+    const KeyDef.special(KeyKind.enter, width: 1),
+  ],
 ];
 
 final phonePad = <List<KeyDef>>[
-  [const KeyDef('1', kind: KeyKind.digit), const KeyDef('2', kind: KeyKind.digit), const KeyDef('3', kind: KeyKind.digit), const KeyDef('+', alts: ['-', '(', ')', '.', ',', '/'])],
-  [const KeyDef('4', kind: KeyKind.digit), const KeyDef('5', kind: KeyKind.digit), const KeyDef('6', kind: KeyKind.digit), const KeyDef.special(KeyKind.space, width: 1)],
-  [const KeyDef('7', kind: KeyKind.digit), const KeyDef('8', kind: KeyKind.digit), const KeyDef('9', kind: KeyKind.digit), const KeyDef.special(KeyKind.delete, width: 1)],
-  [const KeyDef('*', alts: ['#', 'p', 'w']), const KeyDef('0', kind: KeyKind.digit, alts: ['+']), const KeyDef('#'), const KeyDef.special(KeyKind.enter, width: 1)],
+  [
+    const KeyDef('1', kind: KeyKind.digit),
+    const KeyDef('2', kind: KeyKind.digit),
+    const KeyDef('3', kind: KeyKind.digit),
+    const KeyDef('+', alts: ['-', '(', ')', '.', ',', '/']),
+  ],
+  [
+    const KeyDef('4', kind: KeyKind.digit),
+    const KeyDef('5', kind: KeyKind.digit),
+    const KeyDef('6', kind: KeyKind.digit),
+    const KeyDef.special(KeyKind.space, width: 1),
+  ],
+  [
+    const KeyDef('7', kind: KeyKind.digit),
+    const KeyDef('8', kind: KeyKind.digit),
+    const KeyDef('9', kind: KeyKind.digit),
+    const KeyDef.special(KeyKind.delete, width: 1),
+  ],
+  [
+    const KeyDef('*', alts: ['#', 'p', 'w']),
+    const KeyDef('0', kind: KeyKind.digit, alts: ['+']),
+    const KeyDef('#'),
+    const KeyDef.special(KeyKind.enter, width: 1),
+  ],
 ];
 
 /// Long-press menu of the period key next to space.

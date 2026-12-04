@@ -144,8 +144,8 @@ const _qRows = ['q w e r t y u i o p', 'a s d f g h j k l', 'z x c v b n m'];
 const _kbW = 264.0, _rowH = 31.0, _kbPad = 4.0;
 const _kbH = _rowH * 4 + _kbPad * 2;
 
-/// Horizontal centre (0..1) of the bottom-row keys: ?123, globe, comma, space, full stop, enter.
-const _bottomFlex = [3, 2, 2, 10, 2, 3];
+/// Horizontal centre (0..1) of the bottom-row keys: ?123, comma, space, full stop, enter.
+const _bottomFlex = [3, 2, 12, 2, 3];
 double _bottomX(int i) {
   final total = _bottomFlex.reduce((a, b) => a + b);
   final before = _bottomFlex.take(i).fold(0, (a, b) => a + b);
@@ -274,20 +274,14 @@ class _MiniKeyboard extends StatelessWidget {
             child: Row(
               children: [
                 key('123', label: '?123', special: true, flex: _bottomFlex[0]),
-                key(
-                  'globe',
-                  icon: Icons.language,
-                  special: true,
-                  flex: _bottomFlex[1],
-                ),
-                key(',', flex: _bottomFlex[2], hint: Icons.mic),
-                key('space', label: '', flex: _bottomFlex[3]),
-                key('.', flex: _bottomFlex[4]),
+                key(',', flex: _bottomFlex[1], hint: Icons.mic),
+                key('space', label: '', flex: _bottomFlex[2]),
+                key('.', flex: _bottomFlex[3]),
                 key(
                   'enter',
                   icon: Icons.keyboard_return,
                   accent: true,
-                  flex: _bottomFlex[5],
+                  flex: _bottomFlex[4],
                 ),
               ],
             ),
@@ -436,7 +430,7 @@ class _WelcomeArt extends StatelessWidget {
   }
 }
 
-/// The globe key is tapped and the keyboard flips through F, Turkish Q and QWERTY.
+/// ?123 is held, a popup lists the layouts, the finger slides to the next one and the keyboard flips.
 class _LayoutsArt extends StatelessWidget {
   const _LayoutsArt();
 
@@ -449,12 +443,34 @@ class _LayoutsArt extends StatelessWidget {
       ('English Q', _qRows),
     ];
     return _Loop(
-      period: const Duration(milliseconds: 6000),
+      period: const Duration(milliseconds: 7500),
       builder: (context, t) {
+        final c = _kbColors(context);
         final i = (t * 3).floor() % 3;
         final local = (t * 3) % 1;
-        final tapping = local > 0.78;
         final (name, rows) = layouts[i];
+        final holding = local > 0.3 && local < 0.9;
+        final popup = _seg(local, 0.42, 0.5) - _seg(local, 0.86, 0.9);
+        final slide = _seg(local, 0.56, 0.74);
+        final selected = slide > 0.5 ? (i + 1) % 3 : i;
+        const cellW = 62.0;
+        final start = _kbPoint(_bottomX(0), 3.5);
+        final popupTop = _kbPad + 2.0 * _rowH + 4;
+        final target = Offset(
+          _kbPad + 4 + cellW * ((i + 1) % 3) + cellW / 2,
+          popupTop + _rowH / 2,
+        );
+        final from = Offset(
+          _kbPad + 4 + cellW * i + cellW / 2,
+          popupTop + _rowH / 2,
+        );
+        final finger = popup <= 0
+            ? start
+            : Offset.lerp(
+                Offset.lerp(start, from, _seg(local, 0.48, 0.55))!,
+                target,
+                slide,
+              )!;
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -486,13 +502,68 @@ class _LayoutsArt extends StatelessWidget {
               child: _MiniKeyboard(
                 key: ValueKey(name),
                 rows: rows,
-                pressed: tapping ? 'globe' : null,
+                pressed: holding ? '123' : null,
                 overlay: Stack(
                   children: [
+                    if (popup > 0)
+                      Positioned(
+                        left: _kbPad + 4,
+                        top: popupTop,
+                        child: Opacity(
+                          opacity: popup,
+                          child: Transform.scale(
+                            scale: 0.85 + 0.15 * popup,
+                            alignment: Alignment.bottomLeft,
+                            child: Container(
+                              width: cellW * 3,
+                              height: _rowH,
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                color: c.popup,
+                                borderRadius: BorderRadius.circular(6),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: c.shadow,
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  for (var k = 0; k < 3; k++)
+                                    Expanded(
+                                      child: Container(
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: k == selected
+                                              ? c.accent
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          layouts[k].$1,
+                                          style: TextStyle(
+                                            fontSize: 8.5,
+                                            color: k == selected
+                                                ? c.onAccent
+                                                : c.text,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     _Finger(
-                      _kbPoint(_bottomX(1), 3.5),
-                      opacity: _seg(local, 0.6, 0.72) - _seg(local, 0.94, 1),
-                      press: tapping ? 1 : 0,
+                      finger,
+                      opacity: _seg(local, 0.22, 0.3) - _seg(local, 0.88, 0.94),
+                      press: holding ? 1 : 0,
                     ),
                   ],
                 ),
@@ -518,7 +589,7 @@ class _TrackpadArt extends StatelessWidget {
       final blank = _seg(t, 0.2, 0.3) - _seg(t, 0.8, 0.9);
       final move = _seg(t, 0.32, 0.7);
       final cut = (_text.length - move * (_text.length - 5)).round();
-      final start = _kbPoint(_bottomX(3), 3.5);
+      final start = _kbPoint(_bottomX(2), 3.5);
       final end = _kbPoint(0.16, 1.6);
       final finger = Offset.lerp(start, end, move)!;
       final c = _kbColors(context);
@@ -658,7 +729,7 @@ class _VoiceArt extends StatelessWidget {
         overlay: Stack(
           children: [
             _Finger(
-              _kbPoint(_bottomX(2), 3.5),
+              _kbPoint(_bottomX(1), 3.5),
               opacity: _seg(t, 0.03, 0.08) - _seg(t, 0.22, 0.27),
               press: t > 0.08 ? 1 : 0,
             ),

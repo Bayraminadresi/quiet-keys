@@ -40,6 +40,13 @@ class HarfImeService : InputMethodService() {
     private var swipeText = ""
     private lateinit var voice: VoiceInput
 
+    /** This field may show suggestions and learn words (text, not a password, not marked private). */
+    private var suggestField = false
+    private var learnField = false
+
+    /** Where the space added after a picked suggestion ends, so punctuation can replace it. */
+    private var autoSpaceAt = -1
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
         channel.invokeMethod("prefs", KeyboardPrefs.toMap(this, p))
     }
@@ -64,6 +71,7 @@ class HarfImeService : InputMethodService() {
             DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "keyboardMain")
         )
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        Thread { WordStore.load(this) }.start()
         voice = VoiceInput(this, object : VoiceInput.Events {
             override fun onLevel(level: Float) = channel.invokeMethod("voiceLevel", level.toDouble())
             override fun onText(finalText: String, partial: String) =
@@ -103,13 +111,16 @@ class HarfImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         selStart = info.initialSelStart.coerceAtLeast(0)
         selEnd = info.initialSelEnd.coerceAtLeast(0)
+        autoSpaceAt = -1
         engine.lifecycleChannel.appIsResumed()
         channel.invokeMethod("start", editorMap(info))
+        pushSuggestions()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         voice.cancel()
+        WordStore.save(this)
         channel.invokeMethod("finish", null)
         engine.lifecycleChannel.appIsInactive()
     }
@@ -121,7 +132,9 @@ class HarfImeService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
+        if (newSelStart != autoSpaceAt) autoSpaceAt = -1
         channel.invokeMethod("caps", capsMode())
+        pushSuggestions()
     }
 
     private fun handle(method: String, args: Any?): Any? {
@@ -135,8 +148,30 @@ class HarfImeService : InputMethodService() {
                 return null
             }
             "commit" -> {
-                ic?.commitText(args as String, 1)
+                val text = args as String
+                if (text.isNotEmpty() && text.all { it in SEPARATORS }) learnTypedWord()
+                if (text.length == 1 && text[0] in PUNCTUATION && autoSpaceAt == selStart && autoSpaceAt > 0 &&
+                    ic?.getTextBeforeCursor(1, 0)?.toString() == " "
+                ) {
+                    // "word␣" from a suggestion, then "." → "word.␣"
+                    ic!!.beginBatchEdit()
+                    ic!!.deleteSurroundingText(1, 0)
+                    ic!!.commitText("$text ", 1)
+                    ic!!.endBatchEdit()
+                } else {
+                    ic?.commitText(text, 1)
+                }
+                autoSpaceAt = -1
                 return capsMode()
+            }
+            "pick" -> {
+                pick(args as String)
+                return capsMode()
+            }
+            "forget" -> {
+                WordStore.forget(this, args as String)
+                pushSuggestions()
+                return null
             }
             "delete" -> {
                 deleteBackward()
@@ -155,6 +190,7 @@ class HarfImeService : InputMethodService() {
                 return false
             }
             "enter" -> {
+                learnTypedWord()
                 enter()
                 return capsMode()
             }
@@ -234,6 +270,68 @@ class HarfImeService : InputMethodService() {
             }
         }
         throw IllegalArgumentException("unknown method $method")
+    }
+
+    // ------------------------------------------------------------ suggestions
+
+    private class WordContext(val prefix: String, val prev: String?, val sentenceStart: Boolean)
+
+    /** The word being typed before the cursor, the word before it and whether a sentence starts here. */
+    private fun wordContext(before: String): WordContext {
+        val prefix = WORD_TAIL.find(before)?.value ?: ""
+        val rest = before.substring(0, before.length - prefix.length)
+        val trimmed = rest.trimEnd(' ')
+        val spaces = rest.length - trimmed.length
+        val prev = if (spaces in 1..2) WORD_TAIL.find(trimmed)?.value else null
+        val sentenceStart = prev == null && (trimmed.isEmpty() || trimmed.last() in ".!?\n")
+        return WordContext(prefix, prev, sentenceStart)
+    }
+
+    private fun suggestionsOn() = prefs.getBoolean("suggest", true)
+
+    /** Called before a space, punctuation or Enter: learns the word just finished. */
+    private fun learnTypedWord() {
+        if (!learnField || !suggestionsOn()) return
+        val ic = currentInputConnection ?: return
+        if (selStart != selEnd) return
+        val after = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
+        if (after.isNotEmpty() && after[0].isLetter()) return
+        val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: return)
+        if (c.prefix.isNotEmpty()) WordStore.learn(this, c.prev, c.prefix, c.sentenceStart)
+    }
+
+    /** Replaces the word being typed with [word] and a space. */
+    private fun pick(word: String) {
+        val ic = currentInputConnection ?: return
+        val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: "")
+        ic.beginBatchEdit()
+        if (c.prefix.isNotEmpty()) ic.deleteSurroundingText(c.prefix.length, 0)
+        ic.commitText("$word ", 1)
+        ic.endBatchEdit()
+        autoSpaceAt = selStart - c.prefix.length + word.length + 1
+        if (learnField && suggestionsOn()) WordStore.learn(this, c.prev, word, c.sentenceStart)
+    }
+
+    /** Sends the strip its words: completions of the word being typed, or likely next words. */
+    private fun pushSuggestions() {
+        if (!suggestField || !suggestionsOn()) return
+        val ic = currentInputConnection ?: return
+        var words = emptyList<String>()
+        if (selStart == selEnd) {
+            val after = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
+            if (after.isEmpty() || !after[0].isLetter()) {
+                val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: "")
+                words = WordStore.suggest(this, c.prev, c.prefix).map { w ->
+                    when {
+                        c.prefix.length > 1 && c.prefix == WordStore.upper(c.prefix) -> WordStore.upper(w)
+                        c.prefix.isNotEmpty() && c.prefix[0].isUpperCase() -> WordStore.capitalize(w)
+                        c.prefix.isEmpty() && capsMode() != 0 -> WordStore.capitalize(w)
+                        else -> w
+                    }
+                }
+            }
+        }
+        channel.invokeMethod("suggestions", words)
     }
 
     /** Moves the cursor one character (one code point) left or right; with [select], extends the selection. */
@@ -384,8 +482,13 @@ class HarfImeService : InputMethodService() {
         val password = cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) ||
             cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val privateField = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        val noSuggestions = info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
+        suggestField = kind == "text" && cls == InputType.TYPE_CLASS_TEXT && !password && !noSuggestions
+        learnField = suggestField && !privateField
         return mapOf(
             "kind" to kind,
+            "suggest" to suggestField,
             "multiLine" to multiLine,
             "voiceReady" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && VoiceInput.hasPermission(this) &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(this)),
@@ -425,6 +528,10 @@ class HarfImeService : InputMethodService() {
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 }
+
+private val WORD_TAIL = Regex("\\p{L}[\\p{L}'’]*$")
+private const val SEPARATORS = " .,?!:;\n"
+private const val PUNCTUATION = ".,?!:;"
 
 /** The system wraps the input view in WRAP_CONTENT; this keeps the keyboard at the height Dart asks for. */
 class FixedHeightFrame(context: Context) : FrameLayout(context) {

@@ -25,6 +25,11 @@ class MainActivity : FlutterActivity() {
                     KeyboardPrefs.setLang(this, prefs, call.argument<String>("lang") ?: "system")
                     result.success(KeyboardPrefs.toMap(this, prefs))
                 }
+                "learnedCount" -> result.success(WordStore.size(this))
+                "clearLearned" -> {
+                    WordStore.clear(this)
+                    result.success(null)
+                }
                 "takeVoiceSetup" -> {
                     result.success(voiceSetupPending)
                     voiceSetupPending = false

@@ -14,7 +14,7 @@
 - **Türkçe Q**: QWERTY with ğ ü, ş i and ö ç where Turkish Q keyboards have them.
 - **English Q**: plain QWERTY; Turkish letters and accents are on long press.
 
-Pick one in the app, and choose which ones the 🌐 key switches between.
+Pick one in the app, and choose which ones you can switch between: hold **?123** and slide to a layout. There is no globe key, so the space bar stays wide.
 
 ## Typing
 
@@ -23,7 +23,8 @@ Pick one in the app, and choose which ones the 🌐 key switches between.
 - Hold a key for accents (â ê î û) and, on the top row, digits. An optional number row is there too.
 - Double-tap ⇧ for caps lock. Hold ⌫ to keep deleting, or slide left from ⌫ to select whole words and delete them when you let go.
 - Symbol pages with ₺, a number pad for number and phone fields, and an Enter key that shows Search, Send, Next or Done when the app asks for it.
-- Light, dark or system theme, three key heights, optional vibration and sound. Settings in English and Turkish.
+- **Word suggestions** in a row above the keys, learned from what you have typed before: completions of the word you are typing, and the word that usually comes next. Tap one to use it, hold it to forget the word. Can be turned off.
+- Light, dark or system theme, a slider for the keyboard height, an optional number row along the top, optional vibration and sound. Settings in English and Turkish.
 
 ## Moving the cursor
 
@@ -39,7 +40,7 @@ Speech is recognised **on the phone** by Android's on-device recognizer, so it w
 ## Privacy
 
 - **No internet access.** The app does not have Android's internet permission. It asks only for vibration and, for voice typing, the microphone.
-- **Nothing is saved.** No dictionary, no learning, no history of what you type or say.
+- **Learning stays on the phone.** Word suggestions keep a list of the words you type and which word tends to follow which, in the app's private storage only (excluded from backups). Never from password fields or fields an app marks as private. Turn suggestions off or clear the learned words in Settings. Nothing you say is kept.
 - **No account, no ads, no analytics.**
 - **Open source.** Anyone can check that the keyboard does exactly what is described here.
 

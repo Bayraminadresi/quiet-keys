@@ -11,8 +11,10 @@ import 'strings.dart';
 class AppBridge {
   static const _ch = MethodChannel('harf/app');
 
-  static Future<Prefs> prefs() async => Prefs.fromDynamic(await _ch.invokeMethod('getPrefs'));
-  static Future<void> set(String key, Object? value) => _ch.invokeMethod('setPref', {'key': key, 'value': value});
+  static Future<Prefs> prefs() async =>
+      Prefs.fromDynamic(await _ch.invokeMethod('getPrefs'));
+  static Future<void> set(String key, Object? value) =>
+      _ch.invokeMethod('setPref', {'key': key, 'value': value});
   static Future<({bool enabled, bool selected})> status() async {
     final m = await _ch.invokeMethod<Map>('imeStatus') ?? const {};
     return (enabled: m['enabled'] == true, selected: m['selected'] == true);
@@ -20,13 +22,20 @@ class AppBridge {
 
   static Future<void> openImeSettings() => _ch.invokeMethod('openImeSettings');
   static Future<void> showImePicker() => _ch.invokeMethod('showImePicker');
-  static Future<Map> voiceStatus(String lang) async => await _ch.invokeMethod<Map>('voiceStatus', {'lang': lang}) ?? const {};
-  static Future<bool> requestMic() async => await _ch.invokeMethod<bool>('requestMic') ?? false;
-  static Future<bool> downloadPack(String lang) async => await _ch.invokeMethod<bool>('downloadPack', {'lang': lang}) ?? false;
+  static Future<Map> voiceStatus(String lang) async =>
+      await _ch.invokeMethod<Map>('voiceStatus', {'lang': lang}) ?? const {};
+  static Future<bool> requestMic() async =>
+      await _ch.invokeMethod<bool>('requestMic') ?? false;
+  static Future<bool> downloadPack(String lang) async =>
+      await _ch.invokeMethod<bool>('downloadPack', {'lang': lang}) ?? false;
   static Future<void> openAppSettings() => _ch.invokeMethod('openAppSettings');
+  static Future<int> learnedCount() async =>
+      await _ch.invokeMethod<int>('learnedCount') ?? 0;
+  static Future<void> clearLearned() => _ch.invokeMethod('clearLearned');
 
   /// Sets the app language (system | en | tr) and returns the settings as they now are.
-  static Future<Prefs> setLang(String choice) async => Prefs.fromDynamic(await _ch.invokeMethod('setLang', {'lang': choice}));
+  static Future<Prefs> setLang(String choice) async =>
+      Prefs.fromDynamic(await _ch.invokeMethod('setLang', {'lang': choice}));
 
   /// Bumped when the keyboard's voice panel sends the person here to set voice typing up.
   static final voiceSetup = ValueNotifier<int>(0);
@@ -55,7 +64,43 @@ class _SettingsPageState extends State<SettingsPage> {
   Timer? _poll;
   Map _voice = const {};
   bool _micDenied = false;
-  late final AppLifecycleListener _life = AppLifecycleListener(onResume: _refreshVoice);
+  late final AppLifecycleListener _life = AppLifecycleListener(
+    onResume: () {
+      _refreshVoice();
+      _refreshLearned();
+    },
+  );
+  int _learned = 0;
+  double? _heightDrag;
+
+  Future<void> _refreshLearned() async {
+    final n = await AppBridge.learnedCount();
+    if (mounted && n != _learned) setState(() => _learned = n);
+  }
+
+  Future<void> _confirmClear() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(S.clearLearnedTitle),
+        content: Text(S.clearLearnedBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(S.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(S.clear),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await AppBridge.clearLearned();
+    _refreshLearned();
+  }
+
   int _tick = 0;
   final _voiceKey = GlobalKey();
   bool _loaded = false;
@@ -89,9 +134,15 @@ class _SettingsPageState extends State<SettingsPage> {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     final ctx = _voiceKey.currentContext;
     if (ctx != null && ctx.mounted) {
-      await Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+      await Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+      );
     }
-    if (!mounted || _voice['android'] != true || _voice['onDevice'] != true) return;
+    if (!mounted || _voice['android'] != true || _voice['onDevice'] != true) {
+      return;
+    }
     if (_voice['permission'] != true) {
       final ok = await AppBridge.requestMic();
       if (!mounted) return;
@@ -134,6 +185,7 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     widget.onPrefs(p);
     _refreshStatus();
+    _refreshLearned();
     await _refreshVoice();
   }
 
@@ -162,13 +214,16 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   String _layoutName(KbLayout id) => switch (id) {
-        KbLayout.f => S.layoutF,
-        KbLayout.trq => S.layoutTrQ,
-        KbLayout.q => S.layoutQ,
-      };
+    KbLayout.f => S.layoutF,
+    KbLayout.trq => S.layoutTrQ,
+    KbLayout.q => S.layoutQ,
+  };
 
   String _preview(KbLayout id) =>
-      layoutFor(id).letterRows.first.where((k) => k.kind == KeyKind.char).map((k) => k.text).join(' ');
+      layoutFor(id).letterRows.first
+          .where((k) => k.kind == KeyKind.char)
+          .map((k) => k.text)
+          .join(' ');
 
   @override
   Widget build(BuildContext context) {
@@ -176,24 +231,43 @@ class _SettingsPageState extends State<SettingsPage> {
     final enabledSet = _p.enabledLayouts.toSet();
     return Scaffold(
       appBar: AppBar(
-        title: Row(children: [
-          Image.asset('assets/icon.png', width: 30, height: 30),
-          const SizedBox(width: 12),
-          const Text(S.appName),
-        ]),
+        title: Row(
+          children: [
+            Image.asset('assets/icon.png', width: 30, height: 30),
+            const SizedBox(width: 12),
+            const Text(S.appName),
+          ],
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           if (!_enabled || !_selected) ...[
             _Header(S.setup),
-            _Step(n: 1, title: S.step1, body: S.step1Body, done: _enabled, action: S.open, onTap: AppBridge.openImeSettings),
-            _Step(n: 2, title: S.step2, body: S.step2Body, done: _selected, action: S.choose, onTap: _enabled ? AppBridge.showImePicker : null),
+            _Step(
+              n: 1,
+              title: S.step1,
+              body: S.step1Body,
+              done: _enabled,
+              action: S.open,
+              onTap: AppBridge.openImeSettings,
+            ),
+            _Step(
+              n: 2,
+              title: S.step2,
+              body: S.step2Body,
+              done: _selected,
+              action: S.choose,
+              onTap: _enabled ? AppBridge.showImePicker : null,
+            ),
           ],
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: TextField(
-              decoration: InputDecoration(labelText: S.tryHere, border: const OutlineInputBorder()),
+              decoration: InputDecoration(
+                labelText: S.tryHere,
+                border: const OutlineInputBorder(),
+              ),
               textCapitalization: TextCapitalization.sentences,
               minLines: 1,
               maxLines: 3,
@@ -206,60 +280,174 @@ class _SettingsPageState extends State<SettingsPage> {
               if (v == null) return;
               _set(Prefs.keyLayout, v.name);
               if (!enabledSet.contains(v)) {
-                _set(Prefs.keyEnabled, [...enabledSet.map((e) => e.name), v.name].join(','));
+                _set(
+                  Prefs.keyEnabled,
+                  [...enabledSet.map((e) => e.name), v.name].join(','),
+                );
               }
             },
-            child: Column(children: [
-              for (final id in KbLayout.values)
-                RadioListTile<KbLayout>(
-                  value: id,
-                  title: Text(_layoutName(id)),
-                  subtitle: Text(_preview(id), style: TextStyle(fontFamily: 'monospace', color: cs.onSurfaceVariant, letterSpacing: 0.5)),
-                ),
-            ]),
+            child: Column(
+              children: [
+                for (final id in KbLayout.values)
+                  RadioListTile<KbLayout>(
+                    value: id,
+                    title: Text(_layoutName(id)),
+                    subtitle: Text(
+                      _preview(id),
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        color: cs.onSurfaceVariant,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(S.switchBetween, style: Theme.of(context).textTheme.bodyMedium),
+            child: Text(
+              S.switchBetween,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Wrap(spacing: 8, children: [
-              for (final id in KbLayout.values)
-                FilterChip(
-                  label: Text(_layoutName(id)),
-                  selected: enabledSet.contains(id),
-                  onSelected: id == _p.layout
-                      ? null
-                      : (on) {
-                          final next = {...enabledSet};
-                          on ? next.add(id) : next.remove(id);
-                          _set(Prefs.keyEnabled, [for (final l in KbLayout.values) if (next.contains(l)) l.name].join(','));
-                        },
-                ),
-            ]),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final id in KbLayout.values)
+                  FilterChip(
+                    label: Text(_layoutName(id)),
+                    selected: enabledSet.contains(id),
+                    onSelected: id == _p.layout
+                        ? null
+                        : (on) {
+                            final next = {...enabledSet};
+                            on ? next.add(id) : next.remove(id);
+                            _set(
+                              Prefs.keyEnabled,
+                              [
+                                for (final l in KbLayout.values)
+                                  if (next.contains(l)) l.name,
+                              ].join(','),
+                            );
+                          },
+                  ),
+              ],
+            ),
           ),
           _Header(S.typing),
-          SwitchListTile(title: Text(S.numberRow), subtitle: Text(S.numberRowBody), value: _p.numberRow, onChanged: (v) => _set(Prefs.keyNumberRow, v)),
-          SwitchListTile(title: Text(S.autoCaps), subtitle: Text(S.autoCapsBody), value: _p.autoCaps, onChanged: (v) => _set(Prefs.keyAutoCaps, v)),
-          SwitchListTile(title: Text(S.doubleSpace), subtitle: Text(S.doubleSpaceBody), value: _p.doubleSpace, onChanged: (v) => _set(Prefs.keyDoubleSpace, v)),
+          SwitchListTile(
+            title: Text(S.autoCaps),
+            subtitle: Text(S.autoCapsBody),
+            value: _p.autoCaps,
+            onChanged: (v) => _set(Prefs.keyAutoCaps, v),
+          ),
+          SwitchListTile(
+            title: Text(S.doubleSpace),
+            subtitle: Text(S.doubleSpaceBody),
+            value: _p.doubleSpace,
+            onChanged: (v) => _set(Prefs.keyDoubleSpace, v),
+          ),
+          SwitchListTile(
+            title: Text(S.suggest),
+            subtitle: Text(S.suggestBody),
+            value: _p.suggest,
+            onChanged: (v) => _set(Prefs.keySuggest, v),
+          ),
+          ListTile(
+            title: Text(S.clearLearned),
+            subtitle: Text(S.learnedWords(_learned)),
+            trailing: TextButton(
+              onPressed: _learned == 0 ? null : _confirmClear,
+              child: Text(S.clear),
+            ),
+          ),
           _Header(S.voice, key: _voiceKey),
           ..._voiceSection(),
           _Header(S.feedback),
-          SwitchListTile(title: Text(S.vibrate), value: _p.vibrate, onChanged: (v) => _set(Prefs.keyVibrate, v)),
-          SwitchListTile(title: Text(S.sound), value: _p.sound, onChanged: (v) => _set(Prefs.keySound, v)),
+          SwitchListTile(
+            title: Text(S.vibrate),
+            value: _p.vibrate,
+            onChanged: (v) => _set(Prefs.keyVibrate, v),
+          ),
+          SwitchListTile(
+            title: Text(S.sound),
+            value: _p.sound,
+            onChanged: (v) => _set(Prefs.keySound, v),
+          ),
           _Header(S.look),
           _Segmented(
             title: S.theme,
             value: _p.theme,
-            options: {'system': S.themeSystem, 'light': S.themeLight, 'dark': S.themeDark},
+            options: {
+              'system': S.themeSystem,
+              'light': S.themeLight,
+              'dark': S.themeDark,
+            },
             onChanged: (v) => _set(Prefs.keyTheme, v),
           ),
-          _Segmented(
-            title: S.keyHeight,
-            value: _p.keyHeight,
-            options: {'s': S.small, 'm': S.medium, 'l': S.large},
-            onChanged: (v) => _set(Prefs.keyKeyHeight, v),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    S.keyboardHeight,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ),
+                Text(
+                  '${((_heightDrag ?? _p.keyHeightDp) / Prefs.defaultKeyHeight * 100).round()}%',
+                  style: TextStyle(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Slider(
+            min: Prefs.minKeyHeight,
+            max: Prefs.maxKeyHeight,
+            divisions: (Prefs.maxKeyHeight - Prefs.minKeyHeight).round(),
+            value: _heightDrag ?? _p.keyHeightDp,
+            onChanged: (v) => setState(() => _heightDrag = v),
+            onChangeEnd: (v) async {
+              await _set(Prefs.keyKeyHeightDp, v);
+              if (mounted) setState(() => _heightDrag = null);
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Row(
+              children: [
+                Text(
+                  S.lower,
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: _p.keyHeightDp == Prefs.defaultKeyHeight
+                      ? null
+                      : () =>
+                            _set(Prefs.keyKeyHeightDp, Prefs.defaultKeyHeight),
+                  child: Text(S.reset),
+                ),
+                const Spacer(),
+                Text(
+                  S.taller,
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            title: Text(S.numberRow),
+            subtitle: Text(S.numberRowBody),
+            value: _p.numberRow,
+            onChanged: (v) => _set(Prefs.keyNumberRow, v),
           ),
           _Segmented(
             title: S.language,
@@ -273,16 +461,24 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           _Header(S.tips),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(S.tipsBody, style: const TextStyle(height: 1.6))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(S.tipsBody, style: const TextStyle(height: 1.6)),
+          ),
           ListTile(
             leading: const Icon(Icons.play_circle_outline),
             title: Text(S.showIntro),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (c) => IntroPage(onDone: () => Navigator.of(c).pop())),
+              MaterialPageRoute<void>(
+                builder: (c) => IntroPage(onDone: () => Navigator.of(c).pop()),
+              ),
             ),
           ),
           _Header(S.privacy),
-          ListTile(leading: const Icon(Icons.lock_outline), title: Text(S.privacyBody)),
+          ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: Text(S.privacyBody),
+          ),
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: Text(S.about),
@@ -297,61 +493,74 @@ class _SettingsPageState extends State<SettingsPage> {
 extension on _SettingsPageState {
   List<Widget> _voiceSection() {
     final cs = Theme.of(context).colorScheme;
-    Widget note(String text) => ListTile(leading: Icon(Icons.info_outline, color: cs.error), title: Text(text));
+    Widget note(String text) => ListTile(
+      leading: Icon(Icons.info_outline, color: cs.error),
+      title: Text(text),
+    );
     final v = _voice;
     final out = <Widget>[
-      Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(S.voiceBody, style: TextStyle(color: cs.onSurfaceVariant))),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Text(S.voiceBody, style: TextStyle(color: cs.onSurfaceVariant)),
+      ),
     ];
     if (v.isEmpty) return out;
     if (v['android'] != true) return out..add(note(S.needsAndroid12));
     if (v['onDevice'] != true) return out..add(note(S.noOnDevice));
     final mic = v['permission'] == true;
-    out.add(_Step(
-      n: 1,
-      title: S.mic,
-      body: S.micBody,
-      done: mic,
-      action: _micDenied ? S.openSettings : S.allow,
-      onTap: () async {
-        if (_micDenied) {
-          await AppBridge.openAppSettings();
-          return;
-        }
-        final ok = await AppBridge.requestMic();
-        if (!mounted) return;
-        _micResult(ok);
-      },
-    ));
+    out.add(
+      _Step(
+        n: 1,
+        title: S.mic,
+        body: S.micBody,
+        done: mic,
+        action: _micDenied ? S.openSettings : S.allow,
+        onTap: () async {
+          if (_micDenied) {
+            await AppBridge.openAppSettings();
+            return;
+          }
+          final ok = await AppBridge.requestMic();
+          if (!mounted) return;
+          _micResult(ok);
+        },
+      ),
+    );
     final pack = v['pack'] as String? ?? 'unknown';
-    out.add(_Step(
-      n: 2,
-      title: '${S.pack} · ${_p.voiceLang.startsWith('en') ? 'English' : 'Türkçe'}',
-      body: switch (pack) {
-        'installed' => S.packInstalled,
-        'downloading' => S.packDownloading,
-        'available' => S.packAvailable,
-        'unsupported' => S.packUnsupported,
-        _ => S.packUnknown,
-      },
-      done: pack == 'installed',
-      action: S.download,
-      onTap: pack == 'available' || pack == 'unknown'
-          ? () async {
-              await AppBridge.downloadPack(_p.voiceLang);
-              await Future<void>.delayed(const Duration(seconds: 2));
-              _refreshVoice();
-            }
-          : null,
-    ));
-    out.add(_Segmented(
-      title: S.voiceLang,
-      value: _p.voiceLang,
-      options: const {'tr-TR': 'Türkçe', 'en-US': 'English'},
-      onChanged: (v) async {
-        await _set(Prefs.keyVoiceLang, v);
-        _refreshVoice();
-      },
-    ));
+    out.add(
+      _Step(
+        n: 2,
+        title:
+            '${S.pack} · ${_p.voiceLang.startsWith('en') ? 'English' : 'Türkçe'}',
+        body: switch (pack) {
+          'installed' => S.packInstalled,
+          'downloading' => S.packDownloading,
+          'available' => S.packAvailable,
+          'unsupported' => S.packUnsupported,
+          _ => S.packUnknown,
+        },
+        done: pack == 'installed',
+        action: S.download,
+        onTap: pack == 'available' || pack == 'unknown'
+            ? () async {
+                await AppBridge.downloadPack(_p.voiceLang);
+                await Future<void>.delayed(const Duration(seconds: 2));
+                _refreshVoice();
+              }
+            : null,
+      ),
+    );
+    out.add(
+      _Segmented(
+        title: S.voiceLang,
+        value: _p.voiceLang,
+        options: const {'tr-TR': 'Türkçe', 'en-US': 'English'},
+        onChanged: (v) async {
+          await _set(Prefs.keyVoiceLang, v);
+          _refreshVoice();
+        },
+      ),
+    );
     return out;
   }
 }
@@ -362,9 +571,15 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 6),
-        child: Text(text, style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 24, 16, 6),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.primary,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }
 
 class _Step extends StatelessWidget {
@@ -372,7 +587,14 @@ class _Step extends StatelessWidget {
   final String title, body, action;
   final bool done;
   final VoidCallback? onTap;
-  const _Step({required this.n, required this.title, required this.body, required this.done, required this.action, required this.onTap});
+  const _Step({
+    required this.n,
+    required this.title,
+    required this.body,
+    required this.done,
+    required this.action,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -385,7 +607,9 @@ class _Step extends StatelessWidget {
       ),
       title: Text(title),
       subtitle: Text(body),
-      trailing: done ? Text(S.done, style: TextStyle(color: cs.primary)) : FilledButton(onPressed: onTap, child: Text(action)),
+      trailing: done
+          ? Text(S.done, style: TextStyle(color: cs.primary))
+          : FilledButton(onPressed: onTap, child: Text(action)),
     );
   }
 }
@@ -394,26 +618,34 @@ class _Segmented extends StatelessWidget {
   final String title, value;
   final Map<String, String> options;
   final ValueChanged<String> onChanged;
-  const _Segmented({required this.title, required this.value, required this.options, required this.onChanged});
+  const _Segmented({
+    required this.title,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.bodyLarge),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [for (final e in options.entries) ButtonSegment(value: e.key, label: Text(e.value))],
-                selected: {value},
-                onSelectionChanged: (s) => onChanged(s.first),
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.bodyLarge),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              for (final e in options.entries)
+                ButtonSegment(value: e.key, label: Text(e.value)),
+            ],
+            selected: {value},
+            onSelectionChanged: (s) => onChanged(s.first),
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }

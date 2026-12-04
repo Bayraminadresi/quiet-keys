@@ -77,7 +77,8 @@ class _VoicePanelState extends State<VoicePanel> {
     final st = widget.state;
     final c = widget.colors;
     final t = widget.t;
-    final listening = st.phase == VoicePhase.listening || st.phase == VoicePhase.finishing;
+    final listening =
+        st.phase == VoicePhase.listening || st.phase == VoicePhase.finishing;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       child: Column(
@@ -89,7 +90,11 @@ class _VoicePanelState extends State<VoicePanel> {
                     child: Text(
                       st.message,
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 15,
+                        height: 1.35,
+                      ),
                     ),
                   ),
           ),
@@ -98,30 +103,67 @@ class _VoicePanelState extends State<VoicePanel> {
               height: 56,
               child: CustomPaint(
                 size: Size.infinite,
-                painter: _WavePainter(List.of(st.levels), c.accent, c.subtle.withValues(alpha: 0.35)),
+                painter: _WavePainter(
+                  List.of(st.levels),
+                  c.accent,
+                  c.subtle.withValues(alpha: 0.35),
+                ),
               ),
             ),
           const SizedBox(height: 8),
           Row(
             children: [
-              _RoundButton(icon: Icons.close, color: c.special, fg: c.text, onTap: widget.onCancel),
+              _RoundButton(
+                icon: Icons.close,
+                color: c.special,
+                fg: c.text,
+                onTap: widget.onCancel,
+              ),
               Expanded(
                 child: Center(
                   child: switch (st.phase) {
-                    VoicePhase.listening => Text(_elapsed, style: TextStyle(color: c.subtle, fontSize: 15, fontFeatures: const [FontFeature.tabularFigures()])),
-                    VoicePhase.finishing => Text(t('Finishing…', 'Bitiriliyor…'), style: TextStyle(color: c.subtle, fontSize: 15)),
-                    VoicePhase.error => TextButton(onPressed: widget.onRetry, style: TextButton.styleFrom(foregroundColor: c.accent), child: Text(t('Try again', 'Tekrar dene'))),
-                    VoicePhase.setup => TextButton(onPressed: widget.onOpenSettings, child: Text(t('Open Quiet Keys', 'Quiet Keys\'i aç'))),
+                    VoicePhase.listening => Text(
+                      _elapsed,
+                      style: TextStyle(
+                        color: c.subtle,
+                        fontSize: 15,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    VoicePhase.finishing => Text(
+                      t('Finishing…', 'Bitiriliyor…'),
+                      style: TextStyle(color: c.subtle, fontSize: 15),
+                    ),
+                    VoicePhase.error => TextButton(
+                      onPressed: widget.onRetry,
+                      style: TextButton.styleFrom(foregroundColor: c.accent),
+                      child: Text(t('Try again', 'Tekrar dene')),
+                    ),
+                    VoicePhase.setup => TextButton(
+                      onPressed: widget.onOpenSettings,
+                      child: Text(t('Open Quiet Keys', 'Quiet Keys\'i aç')),
+                    ),
                   },
                 ),
               ),
               switch (st.phase) {
                 VoicePhase.finishing => SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: Padding(padding: const EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2.5, color: c.accent)),
+                  width: 52,
+                  height: 52,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: c.accent,
+                    ),
                   ),
-                VoicePhase.listening => _RoundButton(icon: Icons.check, color: c.accent, fg: c.onAccent, onTap: widget.onDone),
+                ),
+                VoicePhase.listening => _RoundButton(
+                  icon: Icons.check,
+                  color: c.accent,
+                  fg: c.onAccent,
+                  onTap: widget.onDone,
+                ),
                 _ => const SizedBox(width: 52),
               },
             ],
@@ -148,13 +190,26 @@ class _Transcript extends StatelessWidget {
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
           child: empty
-              ? Text(placeholder, key: const ValueKey('ph'), style: TextStyle(color: c.subtle, fontSize: 18))
+              ? Text(
+                  placeholder,
+                  key: const ValueKey('ph'),
+                  style: TextStyle(color: c.subtle, fontSize: 18),
+                )
               : Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: st.finalText, style: TextStyle(color: c.text)),
-                    if (st.partial.isNotEmpty)
-                      TextSpan(text: '${st.finalText.isEmpty ? '' : ' '}${st.partial}', style: TextStyle(color: c.subtle)),
-                  ]),
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: st.finalText,
+                        style: TextStyle(color: c.text),
+                      ),
+                      if (st.partial.isNotEmpty)
+                        TextSpan(
+                          text:
+                              '${st.finalText.isEmpty ? '' : ' '}${st.partial}',
+                          style: TextStyle(color: c.subtle),
+                        ),
+                    ],
+                  ),
                   key: const ValueKey('tx'),
                   style: const TextStyle(fontSize: 18, height: 1.35),
                 ),
@@ -168,18 +223,23 @@ class _RoundButton extends StatelessWidget {
   final IconData icon;
   final Color color, fg;
   final VoidCallback onTap;
-  const _RoundButton({required this.icon, required this.color, required this.fg, required this.onTap});
+  const _RoundButton({
+    required this.icon,
+    required this.color,
+    required this.fg,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          child: Icon(icon, color: fg, size: 26),
-        ),
-      );
+    onTap: onTap,
+    child: Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      child: Icon(icon, color: fg, size: 26),
+    ),
+  );
 }
 
 /// Rounded bars, newest on the right; quiet moments stay as small dots.
@@ -193,7 +253,9 @@ class _WavePainter extends CustomPainter {
     const barW = 4.0, gap = 3.5;
     final count = (size.width / (barW + gap)).floor();
     final mid = size.height / 2;
-    final paint = Paint()..strokeCap = StrokeCap.round..strokeWidth = barW;
+    final paint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = barW;
     for (var i = 0; i < count; i++) {
       final li = levels.length - count + i;
       final v = li >= 0 ? levels[li] : 0.0;

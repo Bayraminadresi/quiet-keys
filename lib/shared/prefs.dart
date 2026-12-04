@@ -17,6 +17,8 @@ class Prefs {
   static const keyLang = 'lang';
   static const keyVoiceLang = 'voiceLang';
   static const keyOnboarded = 'onboarded';
+  static const keySuggest = 'suggest';
+  static const keyKeyHeightDp = 'keyHeightDp';
 
   bool _b(String k, bool d) => raw[k] is bool ? raw[k] as bool : d;
   String _s(String k, String d) => raw[k] is String ? raw[k] as String : d;
@@ -26,7 +28,10 @@ class Prefs {
   /// Layouts the switch key cycles through; always contains [layout].
   List<KbLayout> get enabledLayouts {
     final names = _s(keyEnabled, 'f,trq,q').split(',');
-    final list = [for (final l in KbLayout.values) if (names.contains(l.name)) l];
+    final list = [
+      for (final l in KbLayout.values)
+        if (names.contains(l.name)) l,
+    ];
     if (!list.contains(layout)) list.add(layout);
     return list;
   }
@@ -56,7 +61,23 @@ class Prefs {
   /// The first-run tour has been seen.
   bool get onboarded => _b(keyOnboarded, false);
 
-  double get keyHeightDp => switch (keyHeight) { 's' => 44, 'l' => 58, _ => 51 };
+  /// Word suggestions above the keys, learned from what the person types (on the phone only).
+  bool get suggest => _b(keySuggest, true);
+
+  static const minKeyHeight = 38.0,
+      maxKeyHeight = 66.0,
+      defaultKeyHeight = 51.0;
+
+  /// Key height in dp: set with the slider; older versions stored s / m / l.
+  double get keyHeightDp {
+    final v = raw[keyKeyHeightDp];
+    if (v is num) return v.toDouble().clamp(minKeyHeight, maxKeyHeight);
+    return switch (keyHeight) {
+      's' => 44,
+      'l' => 58,
+      _ => defaultKeyHeight,
+    };
+  }
 
   static Prefs fromDynamic(Object? m) =>
       Prefs(m is Map ? m.map((k, v) => MapEntry(k.toString(), v)) : const {});

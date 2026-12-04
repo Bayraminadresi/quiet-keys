@@ -4,7 +4,18 @@ import 'package:material_ui/material_ui.dart';
 const harfAccent = Color(0xFF2F6FDE);
 
 class KeyboardColors {
-  final Color background, key, special, text, subtle, accent, onAccent, active, popup, shadow, pressedTint, trackpad;
+  final Color background,
+      key,
+      special,
+      text,
+      subtle,
+      accent,
+      onAccent,
+      active,
+      popup,
+      shadow,
+      pressedTint,
+      trackpad;
 
   const KeyboardColors({
     required this.background,
