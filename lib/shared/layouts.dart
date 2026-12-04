@@ -19,6 +19,9 @@ enum KeyKind {
   layout,
   digit,
   comma,
+
+  /// Microphone: tap to start voice typing.
+  voice,
 }
 
 class KeyDef {

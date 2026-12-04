@@ -144,8 +144,8 @@ const _qRows = ['q w e r t y u i o p', 'a s d f g h j k l', 'z x c v b n m'];
 const _kbW = 264.0, _rowH = 31.0, _kbPad = 4.0;
 const _kbH = _rowH * 4 + _kbPad * 2;
 
-/// Horizontal centre (0..1) of the bottom-row keys: ?123, comma, space, full stop, enter.
-const _bottomFlex = [3, 2, 12, 2, 3];
+/// Horizontal centre (0..1) of the bottom-row keys: ?123, comma, mic, space, full stop, enter.
+const _bottomFlex = [3, 2, 2, 10, 2, 3];
 double _bottomX(int i) {
   final total = _bottomFlex.reduce((a, b) => a + b);
   final before = _bottomFlex.take(i).fold(0, (a, b) => a + b);
@@ -274,14 +274,15 @@ class _MiniKeyboard extends StatelessWidget {
             child: Row(
               children: [
                 key('123', label: '?123', special: true, flex: _bottomFlex[0]),
-                key(',', flex: _bottomFlex[1], hint: Icons.mic),
-                key('space', label: '', flex: _bottomFlex[2]),
-                key('.', flex: _bottomFlex[3]),
+                key(',', flex: _bottomFlex[1]),
+                key('mic', icon: Icons.mic_none, special: true, flex: _bottomFlex[2]),
+                key('space', label: '', flex: _bottomFlex[3]),
+                key('.', flex: _bottomFlex[4]),
                 key(
                   'enter',
                   icon: Icons.keyboard_return,
                   accent: true,
-                  flex: _bottomFlex[4],
+                  flex: _bottomFlex[5],
                 ),
               ],
             ),
@@ -589,7 +590,7 @@ class _TrackpadArt extends StatelessWidget {
       final blank = _seg(t, 0.2, 0.3) - _seg(t, 0.8, 0.9);
       final move = _seg(t, 0.32, 0.7);
       final cut = (_text.length - move * (_text.length - 5)).round();
-      final start = _kbPoint(_bottomX(2), 3.5);
+      final start = _kbPoint(_bottomX(3), 3.5);
       final end = _kbPoint(0.16, 1.6);
       final finger = Offset.lerp(start, end, move)!;
       final c = _kbColors(context);
@@ -709,7 +710,7 @@ class _DeleteArt extends StatelessWidget {
   );
 }
 
-/// Hold comma: the keyboard turns into the listening panel, words appear, ✓ puts them in.
+/// Tap the mic: the keyboard turns into the listening panel, words appear, ✓ puts them in.
 class _VoiceArt extends StatelessWidget {
   const _VoiceArt();
 
@@ -725,11 +726,11 @@ class _VoiceArt extends StatelessWidget {
       final inserted = t > 0.84;
       final words = _said.take(heard).join(' ');
       final keyboard = _MiniKeyboard(
-        pressed: t > 0.08 && t < 0.24 ? ',' : null,
+        pressed: t > 0.08 && t < 0.24 ? 'mic' : null,
         overlay: Stack(
           children: [
             _Finger(
-              _kbPoint(_bottomX(1), 3.5),
+              _kbPoint(_bottomX(2), 3.5),
               opacity: _seg(t, 0.03, 0.08) - _seg(t, 0.22, 0.27),
               press: t > 0.08 ? 1 : 0,
             ),

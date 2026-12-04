@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.5.2';
+  static const appVersion = '1.6.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -96,14 +96,14 @@ class S {
 
   static String get tips => _t('Tips', 'İpuçları');
   static String get tipsBody => _t(
-    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the comma key to type by voice\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word',
-    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Sesle yazmak için virgül tuşuna basılı tut\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur',
+    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Tap the mic key to type by voice\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word',
+    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Sesle yazmak için mikrofon tuşuna dokun\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur',
   );
 
   static String get voice => _t('Voice typing', 'Sesle yazma');
   static String get voiceBody => _t(
-    'Hold the comma key and speak. Your speech is turned into text on the phone by Android\'s on-device recognizer; nothing is sent anywhere.',
-    'Virgül tuşuna basılı tut ve konuş. Konuşman Android\'in cihaz üstü tanıyıcısıyla telefonda metne çevrilir; hiçbir yere gönderilmez.',
+    'Tap the mic key next to the comma and speak. Your speech is turned into text on the phone by Android\'s on-device recognizer; nothing is sent anywhere.',
+    'Virgülün yanındaki mikrofon tuşuna dokun ve konuş. Konuşman Android\'in cihaz üstü tanıyıcısıyla telefonda metne çevrilir; hiçbir yere gönderilmez.',
   );
   static String get mic => _t('Microphone', 'Mikrofon');
   static String get micBody => _t(
@@ -173,7 +173,7 @@ class S {
     'Sola kaydırdıkça bütün kelimeler seçilir. Parmağını kaldırınca silinir; geri kaydırırsan kalır.',
   );
   static String get tourVoiceTitle =>
-      _t('Hold comma to type by voice', 'Sesle yazmak için virgüle basılı tut');
+      _t('Tap the mic to type by voice', 'Sesle yazmak için mikrofona dokun');
   static String get tourVoiceText => _t(
     'Speak and the words appear as you talk. ✓ puts them in. The speech is turned into text on the phone.',
     'Konuştukça kelimeler belirir. ✓ metni ekler. Ses telefonun içinde metne çevrilir.',

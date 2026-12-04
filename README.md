@@ -33,7 +33,7 @@ Pick one in the app, and choose which ones you can switch between: hold **?123**
 
 ## Voice typing
 
-Hold the comma key (it has a small 🎤) and speak. Your words appear as you talk, over a live waveform; tap ✓ to insert them or ✕ to throw them away. Pauses do not stop the recording.
+Tap the 🎤 key next to the comma (or hold the comma) and speak. Your words appear as you talk, over a live waveform; tap ✓ to insert them or ✕ to throw them away. Pauses do not stop the recording.
 
 Speech is recognised **on the phone** by Android's on-device recognizer, so it works in airplane mode. Setup in the app takes two taps: allow the microphone, then download the offline speech pack for Turkish or English (Android downloads it once; Quiet Keys itself has no internet access). Voice typing needs Android 12 or newer and a phone with on-device recognition (most phones with Google services).
 

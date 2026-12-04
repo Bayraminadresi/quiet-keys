@@ -236,6 +236,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
           ? const KeyDef.special(KeyKind.symbols, text: '?123')
           : const KeyDef.special(KeyKind.letters, text: 'ABC'),
       comma,
+      // A visible microphone key in ordinary text fields (holding the comma still works too).
+      if (_kind == 'text' && !_password) const KeyDef.special(KeyKind.voice, width: 1),
     ];
     final right = [
       KeyDef(
@@ -405,6 +407,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
         setState(() => _page = _Page.letters);
       case KeyKind.layout:
         _cycleLayout();
+      case KeyKind.voice:
+        _startVoice();
       case KeyKind.delete:
         break;
     }
@@ -861,7 +865,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
                         k.def.kind == KeyKind.char
                     ? k.def.alts.first
                     : null,
-                hintIcon: k.def.kind == KeyKind.comma ? Icons.mic_none : null,
                 pressed: pressed.contains(k.rect) && !_trackpad,
                 style: _styleOf(k.def),
                 colors: th,
@@ -1018,6 +1021,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     KeyKind.shift =>
       _shift == _Shift.locked ? Icons.keyboard_capslock : Icons.arrow_upward,
     KeyKind.delete => Icons.backspace_outlined,
+    KeyKind.voice => Icons.mic_none,
     KeyKind.layout =>
       _prefs.enabledLayouts.length > 1
           ? Icons.language
