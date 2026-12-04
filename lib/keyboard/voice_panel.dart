@@ -14,6 +14,12 @@ class VoiceState {
   String finalText = '';
   String partial = '';
   String message = '';
+
+  /// Hold-to-talk: the finger is still down, so lifting it inserts the words.
+  bool held = false;
+
+  /// The finger slid up: lifting it now cancels. The glow turns red.
+  bool cancelArmed = false;
   final DateTime started = DateTime.now();
 
   /// Loudness 0..1, about 25 times a second. A notifier, so only the waveform repaints.
@@ -68,6 +74,7 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
         elapsed,
         listening ? widget.state.level.value : 0,
         listening || phase == VoicePhase.finishing,
+        widget.state.cancelArmed,
       );
     })
       ..start();
@@ -121,10 +128,13 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     child: Text(
-                      st.phase == VoicePhase.finishing
-                          ? t('Recognizing…', 'Tanınıyor…')
-                          : t('Tap ✓ to insert, ✕ to cancel', 'Eklemek için ✓, iptal için ✕'),
-                      key: ValueKey(st.phase),
+                      switch (st) {
+                        _ when st.phase == VoicePhase.finishing => t('Recognizing…', 'Tanınıyor…'),
+                        _ when st.cancelArmed => t('Release to cancel', 'Bırakınca iptal edilir'),
+                        _ when st.held => t('Release to insert, slide up to cancel', 'Bırakınca eklenir, iptal için yukarı kaydır'),
+                        _ => t('Tap ✓ to insert, ✕ to cancel', 'Eklemek için ✓, iptal için ✕'),
+                      },
+                      key: ValueKey('${st.phase}${st.held}${st.cancelArmed}'),
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.85),
                         fontSize: 12.5,
@@ -283,6 +293,9 @@ class _WaveModel extends ChangeNotifier {
   /// 0 → 1 as the panel opens (the glow rises), back to 0 when nothing is live.
   double presence = 0;
 
+  /// 0 = blue, 1 = red (cancel armed); blends smoothly both ways.
+  double red = 0;
+
   final history = List<double>.filled(historyLength, 0);
 
   /// 0..1 between the last history sample and the next: lets the ripple glide, not step.
@@ -292,7 +305,7 @@ class _WaveModel extends ChangeNotifier {
   Duration _last = Duration.zero;
   double _sinceSample = 0;
 
-  void step(Duration elapsed, double target, bool live) {
+  void step(Duration elapsed, double target, bool live, bool armed) {
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 0.05);
     _last = elapsed;
     time += dt;
@@ -300,6 +313,7 @@ class _WaveModel extends ChangeNotifier {
     loud += (target - loud) * (1 - math.exp(-k * dt));
     swell += (loud - swell) * (1 - math.exp(-3.5 * dt));
     presence += ((live ? 1.0 : 0.0) - presence) * (1 - math.exp(-6 * dt));
+    red += ((armed ? 1.0 : 0.0) - red) * (1 - math.exp(-10 * dt));
     _sinceSample += dt;
     while (_sinceSample >= _sampleEvery) {
       _sinceSample -= _sampleEvery;
@@ -329,6 +343,8 @@ class _WaveModel extends ChangeNotifier {
 class _GlowPainter extends CustomPainter {
   static const deep = Color(0xFF3D7BFF);
   static const light = Color(0xFF8FB8FF);
+  static const redDeep = Color(0xFFFF6B6B);
+  static const redLight = Color(0xFFFFB0A8);
 
   final _WaveModel m;
   final bool dark;
@@ -356,7 +372,7 @@ class _GlowPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: Offset(cx, cy), width: rx * 2.2, height: ry * 2),
       Paint()
-        ..color = light.withValues(alpha: 0.75 * alpha)
+        ..color = Color.lerp(light, redLight, m.red)!.withValues(alpha: 0.75 * alpha)
         ..maskFilter = blur,
     );
     // Deeper core, drifting the other way, swelling with the voice.
@@ -365,7 +381,7 @@ class _GlowPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: Offset(cx2, cy + ry * 0.12), width: rx * 2 * core, height: ry * 1.9 * core),
       Paint()
-        ..color = deep.withValues(alpha: 0.9 * alpha)
+        ..color = Color.lerp(deep, redDeep, m.red)!.withValues(alpha: 0.9 * alpha)
         ..maskFilter = blur,
     );
   }

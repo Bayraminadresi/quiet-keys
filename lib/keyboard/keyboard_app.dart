@@ -82,6 +82,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
   /// The strip appears once there is something to suggest in this field, then stays put
   /// so the keyboard does not change height while typing. An empty strip takes no room.
   bool _stripShown = false;
+
+  /// Hold-to-talk: the finger that opened voice typing and is still down. Lifting it
+  /// inserts the words; sliding it up arms cancel, sliding back down disarms it.
+  int? _holdPointer;
+  double? _holdY;
+  DateTime _holdAt = DateTime.now();
   List<String> _suggestions = const [];
   static const _stripH = 42.0;
 
@@ -206,8 +212,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
       case _Page.letters:
         if (_prefs.numberRow) {
           // Digits stretch to the width of the widest letter row: no gaps at the sides.
-          final w = _kl.letterRows.map(_units).reduce(math.max) / numberRow.length;
-          rows.add([for (final k in numberRow) KeyDef(k.text, alts: k.alts, kind: k.kind, width: w)]);
+          final w =
+              _kl.letterRows.map(_units).reduce(math.max) / numberRow.length;
+          rows.add([
+            for (final k in numberRow)
+              KeyDef(k.text, alts: k.alts, kind: k.kind, width: w),
+          ]);
         }
         rows.addAll(_kl.letterRows);
       case _Page.symbols:
@@ -237,7 +247,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
           : const KeyDef.special(KeyKind.letters, text: 'ABC'),
       comma,
       // A visible microphone key in ordinary text fields (holding the comma still works too).
-      if (_kind == 'text' && !_password) const KeyDef.special(KeyKind.voice, width: 1),
+      if (_kind == 'text' && !_password)
+        const KeyDef.special(KeyKind.voice, width: 1),
     ];
     final right = [
       KeyDef(
@@ -408,7 +419,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       case KeyKind.layout:
         _cycleLayout();
       case KeyKind.voice:
-        _startVoice();
+        break;
       case KeyKind.delete:
         break;
     }
@@ -429,7 +440,11 @@ class _KeyboardAppState extends State<KeyboardApp> {
       );
       return;
     }
-    setState(() => _voice = VoiceState(VoicePhase.listening));
+    setState(
+      () =>
+          _voice = VoiceState(VoicePhase.listening)
+            ..held = _holdPointer != null,
+    );
     _channel.invokeMethod('voiceStart', _prefs.voiceLang);
   }
 
@@ -474,6 +489,45 @@ class _KeyboardAppState extends State<KeyboardApp> {
   void _voiceCancel() {
     _channel.invokeMethod('voiceCancel');
     setState(() => _voice = null);
+  }
+
+  void _beginHold(int pointer, double? y, DateTime at) {
+    _holdPointer = pointer;
+    _holdY = y;
+    _holdAt = at;
+  }
+
+  void _holdMove(PointerMoveEvent e) {
+    if (e.pointer != _holdPointer) return;
+    final v = _voice;
+    if (v == null || v.phase != VoicePhase.listening) return;
+    _holdY ??= e.position.dy;
+    final up = _holdY! - e.position.dy;
+    // Arm at 70 dp up, disarm below 50 dp, so the edge does not flicker.
+    final armed = v.cancelArmed ? up > 50 : up > 70;
+    if (armed != v.cancelArmed || !v.held) {
+      if (armed && !v.cancelArmed) _feedback('key');
+      setState(() {
+        v.held = true;
+        v.cancelArmed = armed;
+      });
+    }
+  }
+
+  void _holdEnd(PointerEvent e, {bool cancel = false}) {
+    if (e.pointer != _holdPointer) return;
+    _holdPointer = null;
+    final v = _voice;
+    if (v == null || v.phase != VoicePhase.listening) return;
+    if (v.cancelArmed) {
+      _voiceCancel();
+    } else if (cancel ||
+        DateTime.now().difference(_holdAt).inMilliseconds < 400) {
+      // A quick tap: keep listening hands-free, with ✓ and ✕ on screen.
+      setState(() => v.held = false);
+    } else {
+      _voiceDone();
+    }
   }
 
   void _voiceDone() {
@@ -526,6 +580,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
     }
     final key = _hit(e.localPosition);
     if (key == null) return;
+    if (key.def.kind == KeyKind.voice) {
+      _feedback('key');
+      _beginHold(e.pointer, e.position.dy, DateTime.now());
+      _startVoice();
+      return;
+    }
     // Fast typing: a new finger finishes the keys still held by other fingers.
     for (final id in _touches.keys.toList()) {
       final t = _touches[id]!;
@@ -559,7 +619,15 @@ class _KeyboardAppState extends State<KeyboardApp> {
       t.longTimer = Timer(const Duration(milliseconds: 380), () {
         t.longFired = true;
         _feedback('key');
+        final id = _touches.entries
+            .where((en) => identical(en.value, t))
+            .map((en) => en.key)
+            .firstOrNull;
         setState(() => _touches.removeWhere((_, v) => identical(v, t)));
+        // Already held for a moment: lifting the finger always inserts.
+        if (id != null) {
+          _beginHold(id, null, DateTime.now().subtract(const Duration(seconds: 1)));
+        }
         _startVoice();
       });
     } else if (k.isChar && k.alts.isNotEmpty) {
@@ -762,7 +830,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final rows = _rows();
     // Symbol pages have fewer rows than the letters (with the number row on): they take the
     // same total height with slightly taller keys, so the keyboard never changes size.
-    final letterRowCount = _kl.letterRows.length + (_prefs.numberRow ? 1 : 0) + 1; // + bottom row
+    final letterRowCount =
+        _kl.letterRows.length + (_prefs.numberRow ? 1 : 0) + 1; // + bottom row
     final keyH = _kind == 'text' && rows.length < letterRowCount
         ? _prefs.keyHeightDp * letterRowCount / rows.length
         : _prefs.keyHeightDp;
@@ -770,7 +839,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final navInset = MediaQuery.viewPaddingOf(context).bottom;
     const topPad = 6.0;
     final bottomPad = 6.0 + navInset;
-    final strip = _prefs.suggest && _suggestField && _kind == 'text' && _stripShown
+    final strip =
+        _prefs.suggest && _suggestField && _kind == 'text' && _stripShown
         ? _stripH
         : 0.0;
     final keysHeight = rows.length * keyH + topPad + bottomPad;
@@ -781,54 +851,67 @@ class _KeyboardAppState extends State<KeyboardApp> {
     }
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: ColoredBox(
-        color: th.background,
-        child: SizedBox(
-          height: height,
-          // Keys and voice panel cross-fade with a slight zoom: the incoming one settles from
-          // 96 % while the outgoing one fades, so the keyboard never jumps or slides.
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 280),
-            reverseDuration: const Duration(milliseconds: 200),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, a) => FadeTransition(
-              opacity: a,
-              child: ScaleTransition(
-                scale: Tween(begin: 0.96, end: 1.0).animate(a),
-                child: child,
+      // Follows the hold-to-talk finger even after the keys have turned into the voice panel.
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerMove: _holdMove,
+        onPointerUp: _holdEnd,
+        onPointerCancel: (e) => _holdEnd(e, cancel: true),
+        child: ColoredBox(
+          color: th.background,
+          child: SizedBox(
+            height: height,
+            // Keys and voice panel cross-fade with a slight zoom: the incoming one settles from
+            // 96 % while the outgoing one fades, so the keyboard never jumps or slides.
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              reverseDuration: const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, a) => FadeTransition(
+                opacity: a,
+                child: ScaleTransition(
+                  scale: Tween(begin: 0.96, end: 1.0).animate(a),
+                  child: child,
+                ),
               ),
+              child: _voice != null
+                  ? Padding(
+                      key: const ValueKey('voice'),
+                      padding: EdgeInsets.only(bottom: navInset),
+                      child: VoicePanel(
+                        state: _voice!,
+                        colors: th,
+                        t: _t,
+                        onCancel: _voiceCancel,
+                        onDone: _voiceDone,
+                        onRetry: _startVoice,
+                        onOpenSettings: () {
+                          _channel.invokeMethod('voiceCancel');
+                          setState(() => _voice = null);
+                          _channel.invokeMethod('openSettings');
+                        },
+                      ),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('keys'),
+                      child: Column(
+                        children: [
+                          if (strip > 0)
+                            SizedBox(height: strip, child: _strip(th)),
+                          Expanded(
+                            child: _keyboard(
+                              th,
+                              rows,
+                              keyH,
+                              topPad,
+                              keysHeight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
-            child: _voice != null
-                ? Padding(
-                    key: const ValueKey('voice'),
-                    padding: EdgeInsets.only(bottom: navInset),
-                    child: VoicePanel(
-                      state: _voice!,
-                      colors: th,
-                      t: _t,
-                      onCancel: _voiceCancel,
-                      onDone: _voiceDone,
-                      onRetry: _startVoice,
-                      onOpenSettings: () {
-                        _channel.invokeMethod('voiceCancel');
-                        setState(() => _voice = null);
-                        _channel.invokeMethod('openSettings');
-                      },
-                    ),
-                  )
-                : KeyedSubtree(
-                    key: const ValueKey('keys'),
-                    child: Column(
-                      children: [
-                        if (strip > 0)
-                          SizedBox(height: strip, child: _strip(th)),
-                        Expanded(
-                          child: _keyboard(th, rows, keyH, topPad, keysHeight),
-                        ),
-                      ],
-                    ),
-                  ),
           ),
         ),
       ),
