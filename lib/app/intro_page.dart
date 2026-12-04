@@ -66,6 +66,12 @@ class _IntroPageState extends State<IntroPage> {
           text: S.tourPrivacyText,
         ),
         TourPageData(
+          panel: scheme.secondaryContainer,
+          art: const _LearnArt(),
+          title: S.tourLearnTitle,
+          text: S.tourLearnText,
+        ),
+        TourPageData(
           panel: scheme.primaryContainer,
           art: const _TrackpadArt(),
           title: S.tourTrackpadTitle,
@@ -648,6 +654,124 @@ class _TrackpadArt extends StatelessWidget {
 }
 
 /// Slide left from backspace: whole words light up one by one and go when the finger lifts.
+/// A new word is typed once; the next time its first letters bring it up in the strip.
+class _LearnArt extends StatelessWidget {
+  const _LearnArt();
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = S.lang == 'tr';
+    final word = tr ? 'Kapadokya' : 'Kotlin';
+    final prefix = word.substring(0, 2);
+    final usual = tr ? const ['kadar', 'kapı', 'karar'] : const ['know', 'kind', 'keep'];
+    return _Loop(
+      period: const Duration(milliseconds: 7000),
+      builder: (context, t) {
+        final c = _kbColors(context);
+        // Round one: the word is typed letter by letter and learned on space.
+        // Round two: two letters bring it up; a tap puts it in.
+        final second = t >= 0.5;
+        final String typed;
+        if (!second) {
+          final n = (_seg(t, 0.04, 0.3) * word.length).round();
+          typed = word.substring(0, n) + (t > 0.33 ? ' ' : '');
+        } else if (t < 0.76) {
+          typed = prefix.substring(0, (_seg(t, 0.53, 0.62) * 2).round());
+        } else {
+          typed = '$word ';
+        }
+        final offered = second && t > 0.6 && t < 0.78;
+        final strip = offered ? [usual[0], word, usual[2]] : usual;
+        final tapping = t > 0.71 && t < 0.76;
+        final learned = _seg(t, 0.33, 0.38) - _seg(t, 0.46, 0.5);
+        Widget slot(String w, bool middle) => Expanded(
+          child: Container(
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: middle && tapping ? c.pressedTint.withValues(alpha: 0.35) : null,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              w,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: middle && offered ? harfAccent : c.text,
+                fontWeight: middle ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ),
+        );
+        final slotCentre = Offset(_kbW / 2, 15);
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _Field(Row(children: [Text(typed), _caret(context, t)])),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: _kbW,
+              height: 30 + _kbH,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Column(
+                    children: [
+                      Container(
+                        width: _kbW,
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: c.background,
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                        ),
+                        child: Row(
+                          children: [
+                            slot(strip[0], false),
+                            Container(width: 1, height: 14, color: c.subtle.withValues(alpha: 0.4)),
+                            slot(strip[1], true),
+                            Container(width: 1, height: 14, color: c.subtle.withValues(alpha: 0.4)),
+                            slot(strip[2], false),
+                          ],
+                        ),
+                      ),
+                      Transform.translate(offset: const Offset(0, -6), child: const _MiniKeyboard()),
+                    ],
+                  ),
+                  if (learned > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: -12 - 8 * learned,
+                      child: Opacity(
+                        opacity: learned.clamp(0.0, 1.0),
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(color: harfAccent, borderRadius: BorderRadius.circular(20)),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.check, size: 13, color: Colors.white),
+                                const SizedBox(width: 4),
+                                Text(S.tourLearnBadge, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  _Finger(slotCentre, opacity: _seg(t, 0.64, 0.69) - _seg(t, 0.78, 0.83), press: tapping ? 1 : 0),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _DeleteArt extends StatelessWidget {
   const _DeleteArt();
 

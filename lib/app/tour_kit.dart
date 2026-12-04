@@ -108,8 +108,8 @@ class _TourScaffoldState extends State<TourScaffold> {
                   for (var i = 0; i < count; i++)
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 250),
-                      margin: const EdgeInsets.only(right: 6),
-                      width: i == _index ? 28 : 8,
+                      margin: const EdgeInsets.only(right: 5),
+                      width: i == _index ? 22 : 8,
                       height: 8,
                       decoration: BoxDecoration(
                         color: i == _index
@@ -122,7 +122,7 @@ class _TourScaffoldState extends State<TourScaffold> {
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 52),
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                     ),
                     onPressed: _next,
                     iconAlignment: IconAlignment.end,

@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.12.0';
+  static const appVersion = '1.12.1';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -216,6 +216,13 @@ class S {
     'Speak while holding; lift your finger to insert the words, slide up to cancel. The speech is turned into text on the phone.',
     'Basılı tutarken konuş; parmağını kaldırınca metin eklenir, iptal için yukarı kaydır. Ses telefonun içinde metne çevrilir.',
   );
+  static String get tourLearnTitle =>
+      _t('It learns your words', 'Kelimelerini öğrenir');
+  static String get tourLearnText => _t(
+    'Type a new word once and its first letters bring it up in the suggestions next time. Learning stays on this phone; hold a suggestion to forget it.',
+    'Yeni bir kelimeyi bir kez yaz, sonraki sefer ilk harflerinde önerilerde çıkar. Öğrenme yalnız bu telefonda kalır; unutması için öneriye basılı tut.',
+  );
+  static String get tourLearnBadge => _t('Learned', 'Öğrendi');
   static String get tourPrivacyTitle =>
       _t('What you type stays with you', 'Yazdıkların sende kalır');
   static String get tourPrivacyText => _t(

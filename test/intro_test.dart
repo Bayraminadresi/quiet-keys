@@ -16,7 +16,7 @@ void main() {
           theme: ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
           home: IntroPage(onDone: () => done = true),
         ));
-        for (var page = 0; page < 6; page++) {
+        for (var page = 0; page < 7; page++) {
           // Let each drawing run through its whole loop to catch layout errors mid-animation.
           for (var f = 0; f < 14; f++) {
             await tester.pump(const Duration(milliseconds: 500));
