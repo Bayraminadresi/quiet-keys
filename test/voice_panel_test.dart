@@ -13,6 +13,7 @@ void main() {
         st.addLevel((i % 7) / 7);
       }
       var cancelled = false;
+      var done = false;
       await tester.pumpWidget(Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
@@ -24,7 +25,7 @@ void main() {
               colors: KeyboardColors.dark,
               t: (en, tr) => tr,
               onCancel: () => cancelled = true,
-              onDone: () {},
+              onDone: () => done = true,
               onRetry: () {},
               onOpenSettings: () {},
             ),
@@ -34,9 +35,18 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(st.level.value, inInclusiveRange(0, 1));
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.byIcon(Icons.close));
-      expect(cancelled, isTrue);
-      if (phase == VoicePhase.listening) expect(find.textContaining('Merhaba nasılsın'), findsOneWidget);
+      if (phase == VoicePhase.listening || phase == VoicePhase.finishing) {
+        // Hold-to-talk look: no buttons, no clock, just the light and one line of text.
+        expect(find.byIcon(Icons.close), findsNothing);
+        expect(find.byIcon(Icons.check), findsNothing);
+        if (phase == VoicePhase.listening) {
+          await tester.tap(find.byType(VoicePanel));
+          expect(done, isTrue);
+        }
+      } else {
+        await tester.tap(find.byIcon(Icons.close));
+        expect(cancelled, isTrue);
+      }
     });
   }
 }

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
@@ -57,16 +56,12 @@ class VoicePanel extends StatefulWidget {
 }
 
 class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateMixin {
-  Timer? _clock;
   late final Ticker _ticker;
   final _wave = _WaveModel();
 
   @override
   void initState() {
     super.initState();
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
     _ticker = createTicker((elapsed) {
       final phase = widget.state.phase;
       final listening = phase == VoicePhase.listening;
@@ -82,15 +77,9 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
 
   @override
   void dispose() {
-    _clock?.cancel();
     _ticker.dispose();
     _wave.dispose();
     super.dispose();
-  }
-
-  String get _elapsed {
-    final s = DateTime.now().difference(widget.state.started).inSeconds;
-    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
   @override
@@ -107,153 +96,81 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
         RepaintBoundary(
           child: ClipRect(child: CustomPaint(painter: _GlowPainter(_wave, dark))),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-          child: Column(
-            children: [
-              Expanded(
-                child: live
-                    ? _Transcript(st, c, t('Speak now…', 'Konuşabilirsin…'))
-                    : Center(
-                        child: Text(
-                          st.message,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
-                        ),
-                      ),
-              ),
-              if (live)
+        if (live)
+          // Only the light, the lines and one short line of text, as in hold-to-talk apps.
+          // Without a finger on the glass (a quick tap opened it), a tap anywhere finishes.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: st.held || st.phase != VoicePhase.listening ? null : widget.onDone,
+            child: Column(
+              children: [
+                const Spacer(flex: 5),
                 SizedBox(
-                  height: 18,
+                  height: 20,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     child: Text(
                       switch (st) {
                         _ when st.phase == VoicePhase.finishing => t('Recognizing…', 'Tanınıyor…'),
                         _ when st.cancelArmed => t('Release to cancel', 'Bırakınca iptal edilir'),
-                        _ when st.held => t('Release to insert, slide up to cancel', 'Bırakınca eklenir, iptal için yukarı kaydır'),
-                        _ => t('Tap ✓ to insert, ✕ to cancel', 'Eklemek için ✓, iptal için ✕'),
+                        _ when st.held => t('Slide up to cancel', 'İptal için yukarı kaydır'),
+                        _ => t('Tap to finish', 'Bitirmek için dokun'),
                       },
                       key: ValueKey('${st.phase}${st.held}${st.cancelArmed}'),
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 12.5,
-                      ),
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13.5),
                     ),
                   ),
                 ),
-              if (live)
+                const SizedBox(height: 10),
                 SizedBox(
                   height: 46,
                   child: RepaintBoundary(
                     child: CustomPaint(size: Size.infinite, painter: _LinesPainter(_wave)),
                   ),
                 ),
-              Row(
-                children: [
-                  live
-                      ? _RoundButton(
-                          icon: Icons.close,
-                          color: Colors.white.withValues(alpha: 0.22),
-                          fg: Colors.white,
-                          onTap: widget.onCancel,
-                        )
-                      : _RoundButton(icon: Icons.close, color: c.special, fg: c.text, onTap: widget.onCancel),
-                  Expanded(
-                    child: Center(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        child: switch (st.phase) {
-                          VoicePhase.listening => Text(
-                              _elapsed,
-                              key: const ValueKey('clock'),
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.9),
-                                fontSize: 15,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          VoicePhase.finishing => const SizedBox(key: ValueKey('fin')),
-                          VoicePhase.error => TextButton(
-                              key: const ValueKey('retry'),
-                              onPressed: widget.onRetry,
-                              style: TextButton.styleFrom(foregroundColor: c.accent),
-                              child: Text(t('Try again', 'Tekrar dene')),
-                            ),
-                          VoicePhase.setup => TextButton(
-                              key: const ValueKey('setup'),
-                              onPressed: widget.onOpenSettings,
-                              style: TextButton.styleFrom(foregroundColor: c.accent),
-                              child: Text(t('Open Quiet Keys', "Quiet Keys'i aç")),
-                            ),
-                        },
-                      ),
+                const Spacer(flex: 3),
+              ],
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      st.message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
                     ),
                   ),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
-                    child: switch (st.phase) {
-                      VoicePhase.finishing => const SizedBox(
-                          key: ValueKey('spin'),
-                          width: 52,
-                          height: 52,
-                          child: Padding(
-                            padding: EdgeInsets.all(14),
-                            child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                          ),
-                        ),
-                      VoicePhase.listening => _RoundButton(
-                          key: const ValueKey('done'),
-                          icon: Icons.check,
-                          color: Colors.white,
-                          fg: _GlowPainter.deep,
-                          onTap: widget.onDone,
-                        ),
-                      _ => const SizedBox(key: ValueKey('none'), width: 52),
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Transcript extends StatelessWidget {
-  final VoiceState st;
-  final KeyboardColors c;
-  final String placeholder;
-  const _Transcript(this.st, this.c, this.placeholder);
-
-  @override
-  Widget build(BuildContext context) {
-    final empty = st.finalText.isEmpty && st.partial.trim().isEmpty;
-    return Align(
-      alignment: Alignment.topLeft,
-      child: SingleChildScrollView(
-        reverse: true,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          child: empty
-              ? Text(placeholder, key: const ValueKey('ph'), style: TextStyle(color: c.subtle, fontSize: 18))
-              : Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: st.finalText, style: TextStyle(color: c.text)),
-                    if (st.partial.trim().isNotEmpty)
-                      TextSpan(
-                        text: '${st.finalText.isEmpty ? '' : ' '}${st.partial.trim()}',
-                        style: TextStyle(color: c.subtle),
-                      ),
-                  ]),
-                  key: const ValueKey('tx'),
-                  style: const TextStyle(fontSize: 18, height: 1.35),
                 ),
-        ),
-      ),
+                Row(
+                  children: [
+                    _RoundButton(icon: Icons.close, color: c.special, fg: c.text, onTap: widget.onCancel),
+                    Expanded(
+                      child: Center(
+                        child: st.phase == VoicePhase.error
+                            ? TextButton(
+                                onPressed: widget.onRetry,
+                                style: TextButton.styleFrom(foregroundColor: c.accent),
+                                child: Text(t('Try again', 'Tekrar dene')),
+                              )
+                            : TextButton(
+                                onPressed: widget.onOpenSettings,
+                                style: TextButton.styleFrom(foregroundColor: c.accent),
+                                child: Text(t('Open Quiet Keys', "Quiet Keys'i aç")),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 52),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -262,7 +179,7 @@ class _RoundButton extends StatelessWidget {
   final IconData icon;
   final Color color, fg;
   final VoidCallback onTap;
-  const _RoundButton({super.key, required this.icon, required this.color, required this.fg, required this.onTap});
+  const _RoundButton({required this.icon, required this.color, required this.fg, required this.onTap});
 
   @override
   Widget build(BuildContext context) => GestureDetector(

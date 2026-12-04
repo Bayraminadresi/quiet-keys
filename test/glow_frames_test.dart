@@ -14,7 +14,7 @@ const _out = String.fromEnvironment('GLOW_OUT');
 void main() {
   testWidgets('glow frames', (tester) async {
     if (_out.isEmpty) return;
-    final st = VoiceState(VoicePhase.listening);
+    final st = VoiceState(VoicePhase.listening)..held = true;
     final key = GlobalKey();
     tester.view.physicalSize = const Size(1080, 800);
     tester.view.devicePixelRatio = 2.75;
@@ -38,6 +38,7 @@ void main() {
     ));
     for (var f = 0; f < 18; f++) {
       // Speech-like loudness: bursts and pauses.
+      st.cancelArmed = f >= 14;
       st.addLevel(f % 6 < 3 ? 0.5 + 0.4 * ((f * 7) % 5) / 5 : 0.05);
       await tester.pump(const Duration(milliseconds: 160));
       final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;

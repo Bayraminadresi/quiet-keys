@@ -769,19 +769,7 @@ class _VoiceArt extends StatelessWidget {
                 painter: _Bars(t, c.accent, c.subtle.withValues(alpha: 0.35)),
               ),
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                _dot(c.special, Icon(Icons.close, size: 14, color: c.text)),
-                const Spacer(),
-                _dot(
-                  t > 0.76
-                      ? Color.lerp(c.accent, Colors.black, 0.2)!
-                      : c.accent,
-                  Icon(Icons.check, size: 14, color: c.onAccent),
-                ),
-              ],
-            ),
+            const SizedBox(height: 12),
           ],
         ),
       );
@@ -819,13 +807,6 @@ class _VoiceArt extends StatelessWidget {
         ),
       );
     },
-  );
-
-  static Widget _dot(Color color, Widget child) => Container(
-    width: 28,
-    height: 28,
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    child: Center(child: child),
   );
 }
 
