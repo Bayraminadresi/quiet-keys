@@ -31,8 +31,8 @@ class AppBridge {
       await _ch.invokeMethod<bool>('requestMic') ?? false;
   static Future<bool> downloadPack(String lang) async =>
       await _ch.invokeMethod<bool>('downloadPack', {'lang': lang}) ?? false;
-  static Future<void> previewVibrate(String style) =>
-      _ch.invokeMethod('previewVibrate', {'style': style});
+  static Future<void> previewVibrate(String style, {int? strength, int? length}) =>
+      _ch.invokeMethod('previewVibrate', {'style': style, 'strength': strength, 'length': length});
   static Future<void> openAppSettings() => _ch.invokeMethod('openAppSettings');
   static Future<bool> shareText(String text) async => await _ch.invokeMethod<bool>('shareText', {'text': text}) ?? false;
   static Future<bool> shareApk(String name) async => await _ch.invokeMethod<bool>('shareApk', {'name': name}) ?? false;
@@ -236,6 +236,14 @@ class _SettingsPageState extends State<SettingsPage> {
       _enabled = s.enabled;
       _selected = s.selected;
     });
+  }
+
+  /// Moving a vibration slider switches to the custom feel and plays it.
+  Future<void> _setVibe({int? strength, int? length}) async {
+    if (strength != null) await _set(Prefs.keyVibrateStrength, strength);
+    if (length != null) await _set(Prefs.keyVibrateLength, length);
+    if (_p.vibrateStyle != 'custom') await _set(Prefs.keyVibrateStyle, 'custom');
+    AppBridge.previewVibrate('custom', strength: _p.vibrateStrength, length: _p.vibrateLength);
   }
 
   Future<void> _set(String key, Object? value) async {
@@ -451,6 +459,35 @@ class _SettingsPageState extends State<SettingsPage> {
                 AppBridge.previewVibrate(v);
               },
             ),
+          if (_p.vibrate) ...[
+            _VibeSlider(
+              label: S.vibrateStrength,
+              value: _p.vibrateStrength.toDouble(),
+              min: 10,
+              max: 100,
+              divisions: 18,
+              unit: '%',
+              custom: _p.vibrateStyle == 'custom',
+              onEnd: (v) => _setVibe(strength: v),
+            ),
+            _VibeSlider(
+              label: S.vibrateLength,
+              value: _p.vibrateLength.toDouble(),
+              min: 5,
+              max: 40,
+              divisions: 35,
+              unit: ' ms',
+              custom: _p.vibrateStyle == 'custom',
+              onEnd: (v) => _setVibe(length: v),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                S.vibrateCustomBody,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+              ),
+            ),
+          ],
           SwitchListTile(
             title: Text(S.sound),
             value: _p.sound,
@@ -702,6 +739,68 @@ class _Step extends StatelessWidget {
   }
 }
 
+/// A slider that shows its value while dragging and reports it when let go.
+class _VibeSlider extends StatefulWidget {
+  final String label, unit;
+  final double value, min, max;
+  final int divisions;
+  final bool custom;
+  final ValueChanged<int> onEnd;
+  const _VibeSlider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.unit,
+    required this.custom,
+    required this.onEnd,
+  });
+
+  @override
+  State<_VibeSlider> createState() => _VibeSliderState();
+}
+
+class _VibeSliderState extends State<_VibeSlider> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final v = (_drag ?? widget.value).clamp(widget.min, widget.max);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(widget.label, style: Theme.of(context).textTheme.bodyLarge)),
+              Text(
+                '${v.round()}${widget.unit}',
+                style: TextStyle(
+                  color: widget.custom || _drag != null ? cs.primary : cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            min: widget.min,
+            max: widget.max,
+            divisions: widget.divisions,
+            value: v,
+            onChanged: (x) => setState(() => _drag = x),
+            onChangeEnd: (x) {
+              setState(() => _drag = null);
+              widget.onEnd(x.round());
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Segmented extends StatelessWidget {
   final String title, value;
   final Map<String, String> options;
@@ -729,8 +828,11 @@ class _Segmented extends StatelessWidget {
               for (final e in options.entries)
                 ButtonSegment(value: e.key, label: Text(e.value)),
             ],
-            selected: {value},
-            onSelectionChanged: (s) => onChanged(s.first),
+            selected: options.containsKey(value) ? {value} : const {},
+            emptySelectionAllowed: true,
+            onSelectionChanged: (s) {
+              if (s.isNotEmpty) onChanged(s.first);
+            },
           ),
         ),
       ],

@@ -661,7 +661,12 @@ class HarfImeService : InputMethodService() {
         }
     }
 
-    private fun vibrate() = Haptics.play(this, prefs.getString("vibrateStyle", Haptics.DEFAULT) ?: Haptics.DEFAULT)
+    private fun vibrate() = Haptics.play(
+        this,
+        prefs.getString("vibrateStyle", Haptics.DEFAULT) ?: Haptics.DEFAULT,
+        (prefs.all["vibrateStrength"] as? Number)?.toInt() ?: Haptics.DEFAULT_STRENGTH,
+        (prefs.all["vibrateLength"] as? Number)?.toInt() ?: Haptics.DEFAULT_LENGTH,
+    )
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()

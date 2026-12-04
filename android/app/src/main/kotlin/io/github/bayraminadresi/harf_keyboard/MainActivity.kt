@@ -47,7 +47,12 @@ class MainActivity : FlutterActivity() {
                 }
                 "imeStatus" -> result.success(imeStatus())
                 "previewVibrate" -> {
-                    Haptics.play(this, call.argument<String>("style") ?: Haptics.DEFAULT)
+                    Haptics.play(
+                        this,
+                        call.argument<String>("style") ?: Haptics.DEFAULT,
+                        call.argument<Number>("strength")?.toInt() ?: Haptics.DEFAULT_STRENGTH,
+                        call.argument<Number>("length")?.toInt() ?: Haptics.DEFAULT_LENGTH,
+                    )
                     result.success(null)
                 }
                 "openImeSettings" -> {
