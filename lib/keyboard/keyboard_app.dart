@@ -78,6 +78,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   /// Suggestion strip: allowed in this field, and the words to show (best first).
   bool _suggestField = false;
+
+  /// The strip appears once there is something to suggest in this field, then stays put
+  /// so the keyboard does not change height while typing. An empty strip takes no room.
+  bool _stripShown = false;
   List<String> _suggestions = const [];
   static const _stripH = 42.0;
 
@@ -113,6 +117,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _multiLine = m['multiLine'] as bool;
           _voiceReady = m['voiceReady'] as bool;
           _suggestField = m['suggest'] == true;
+          _stripShown = false;
           _suggestions = const [];
           _page = _Page.letters;
           _lastWasSpace = false;
@@ -132,7 +137,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
       case 'suggestions':
         final list = List<String>.from(call.arguments as List);
         if (list.join('\u0000') != _suggestions.join('\u0000')) {
-          setState(() => _suggestions = list);
+          setState(() {
+            _suggestions = list;
+            if (list.isNotEmpty) _stripShown = true;
+          });
         }
       case 'voiceLevel':
         // Straight to the waveform's notifier: no rebuild of the keyboard 25 times a second.
@@ -196,7 +204,11 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final rows = <List<KeyDef>>[];
     switch (_page) {
       case _Page.letters:
-        if (_prefs.numberRow) rows.add(numberRow);
+        if (_prefs.numberRow) {
+          // Digits stretch to the width of the widest letter row: no gaps at the sides.
+          final w = _kl.letterRows.map(_units).reduce(math.max) / numberRow.length;
+          rows.add([for (final k in numberRow) KeyDef(k.text, alts: k.alts, kind: k.kind, width: w)]);
+        }
         rows.addAll(_kl.letterRows);
       case _Page.symbols:
         rows.addAll(symbolRows1);
@@ -749,7 +761,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final navInset = MediaQuery.viewPaddingOf(context).bottom;
     const topPad = 6.0;
     final bottomPad = 6.0 + navInset;
-    final strip = _prefs.suggest && _suggestField && _kind == 'text'
+    final strip = _prefs.suggest && _suggestField && _kind == 'text' && _stripShown
         ? _stripH
         : 0.0;
     final keysHeight = rows.length * keyH + topPad + bottomPad;
