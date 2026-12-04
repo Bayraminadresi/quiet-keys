@@ -1,10 +1,19 @@
+import 'package:flutter/foundation.dart';
+
 /// Settings app strings in English and Turkish. English is the default.
 class S {
   static String lang = 'en';
   static String _t(String en, String tr) => lang == 'tr' ? tr : en;
 
+  /// The app listens here so a language picked in the tour applies everywhere at once.
+  static final langChanged = ValueNotifier<String>('en');
+  static void setLang(String l) {
+    lang = l;
+    langChanged.value = l;
+  }
+
   static const appName = 'Harf';
-  static const appVersion = '1.1.0';
+  static const appVersion = '1.2.0';
   static const license = 'MIT';
 
   static String get tagline => _t('Turkish F and Q keyboard', 'Türkçe F ve Q klavye');
@@ -76,6 +85,46 @@ class S {
         'Bu telefonda cihaz üstü ses tanıyıcı yok. Play Store\'dan "Speech Services by Google" uygulamasını güncellemek genelde ekler.',
       );
   static String get voiceLang => _t('Voice language', 'Konuşma dili');
+
+  // First-run tour.
+  static String get skip => _t('Skip', 'Geç');
+  static String get next => _t('Next', 'İleri');
+  static String get start => _t('Set up Harf', "Harf'i kur");
+  static String get showIntro => _t('Show the intro again', 'Tanıtımı tekrar göster');
+  static String get welcomeTitle => _t('Welcome to Harf', "Harf'e hoş geldin");
+  static String get welcomeText => _t(
+        'A Turkish keyboard with F and Q layouts that works without the internet. Pick a language to start.',
+        'İnternetsiz çalışan, F ve Q düzenli Türkçe klavye. Başlamak için bir dil seç.',
+      );
+  static String get tourLayoutsTitle => _t('F, Turkish Q or QWERTY', 'F, Türkçe Q ya da QWERTY');
+  static String get tourLayoutsText => _t(
+        'Tap the globe key to switch layouts. Choose which ones it cycles through in Settings.',
+        "Düzen değiştirmek için dünya tuşuna dokun. Hangi düzenler arasında geçeceğini Ayarlar'da seçersin.",
+      );
+  static String get tourTrackpadTitle => _t('Hold space to move the cursor', 'İmleç için boşluğa basılı tut');
+  static String get tourTrackpadText => _t(
+        'The letters fade and the whole keyboard becomes a trackpad. Tap with a second finger to start selecting.',
+        'Harfler kaybolur, klavyenin tamamı bir dokunmatik yüzeye döner. Seçmeye başlamak için ikinci parmakla dokun.',
+      );
+  static String get tourDeleteTitle => _t('Slide from ⌫ to delete words', 'Kelime silmek için ⌫ tuşundan kaydır');
+  static String get tourDeleteText => _t(
+        'Slide left and whole words light up. Lift your finger to delete them, or slide back to keep them.',
+        'Sola kaydırdıkça bütün kelimeler seçilir. Parmağını kaldırınca silinir; geri kaydırırsan kalır.',
+      );
+  static String get tourVoiceTitle => _t('Hold comma to type by voice', 'Sesle yazmak için virgüle basılı tut');
+  static String get tourVoiceText => _t(
+        'Speak and the words appear as you talk. ✓ puts them in. The speech is turned into text on the phone.',
+        'Konuştukça kelimeler belirir. ✓ metni ekler. Ses telefonun içinde metne çevrilir.',
+      );
+  static String get tourPrivacyTitle => _t('What you type stays with you', 'Yazdıkların sende kalır');
+  static String get tourPrivacyText => _t(
+        'Harf has no internet permission and keeps nothing you type or say. Next, turn Harf on and choose it.',
+        "Harf'in internet izni yok; yazdığın ya da söylediğin hiçbir şeyi saklamaz. Sırada Harf'i etkinleştirip seçmek var.",
+      );
+  static String get chipNoInternet => _t('No internet', 'İnternet yok');
+  static String get chipNothingSaved => _t('No logging', 'Kayıt yok');
+  static String get chipVoiceOnPhone => _t('Voice on device', 'Ses cihazda');
+  static String get chipOpenSource => _t('Open source', 'Açık kaynak');
 
   static String get privacy => _t('Privacy', 'Gizlilik');
   static String get privacyBody => _t(

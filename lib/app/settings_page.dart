@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
+import 'intro_page.dart';
 import 'strings.dart';
 
 class AppBridge {
@@ -209,6 +210,13 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _Header(S.tips),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(S.tipsBody, style: const TextStyle(height: 1.6))),
+          ListTile(
+            leading: const Icon(Icons.play_circle_outline),
+            title: Text(S.showIntro),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (c) => IntroPage(onDone: () => Navigator.of(c).pop())),
+            ),
+          ),
           _Header(S.privacy),
           ListTile(leading: const Icon(Icons.lock_outline), title: Text(S.privacyBody)),
           ListTile(

@@ -45,6 +45,6 @@ Speech is recognised **on the phone** by Android's on-device recognizer, so it w
 
 ## Setup
 
-Open Harf, tap **Open** to switch it on in Android's keyboard list, then **Choose** to make it your keyboard.
+The first time you open Harf, a short tour shows each gesture as a small animation (you can see it again from Settings). Then tap **Open** to switch it on in Android's keyboard list, then **Choose** to make it your keyboard.
 
 License: MIT

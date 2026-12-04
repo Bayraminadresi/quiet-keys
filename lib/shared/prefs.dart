@@ -16,6 +16,7 @@ class Prefs {
   static const keyKeyHeight = 'keyHeight';
   static const keyLang = 'lang';
   static const keyVoiceLang = 'voiceLang';
+  static const keyOnboarded = 'onboarded';
 
   bool _b(String k, bool d) => raw[k] is bool ? raw[k] as bool : d;
   String _s(String k, String d) => raw[k] is String ? raw[k] as String : d;
@@ -47,6 +48,9 @@ class Prefs {
 
   /// tr-TR | en-US
   String get voiceLang => _s(keyVoiceLang, 'tr-TR');
+
+  /// The first-run tour has been seen.
+  bool get onboarded => _b(keyOnboarded, false);
 
   double get keyHeightDp => switch (keyHeight) { 's' => 44, 'l' => 58, _ => 51 };
 

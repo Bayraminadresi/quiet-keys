@@ -1,0 +1,790 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../keyboard/keyboard_theme.dart';
+import '../shared/prefs.dart';
+import 'settings_page.dart' show AppBridge;
+import 'strings.dart';
+import 'tour_kit.dart';
+
+/// First-run tour: welcome and language, then each gesture played as a small looping
+/// animation on a drawn keyboard, then privacy. Shown again from Settings.
+class IntroPage extends StatefulWidget {
+  final VoidCallback onDone;
+  const IntroPage({super.key, required this.onDone});
+
+  @override
+  State<IntroPage> createState() => _IntroPageState();
+}
+
+class _IntroPageState extends State<IntroPage> {
+  Future<void> _setLang(String l) async {
+    S.setLang(l);
+    setState(() {});
+    await AppBridge.set(Prefs.keyLang, l);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return TourScaffold(
+      skipLabel: S.skip,
+      nextLabel: S.next,
+      startLabel: S.start,
+      startIcon: Icons.keyboard_alt_outlined,
+      onDone: widget.onDone,
+      pages: [
+        TourPageData(
+          panel: scheme.primaryContainer,
+          art: const _WelcomeArt(),
+          title: S.welcomeTitle,
+          text: S.welcomeText,
+          extra: TourLanguageChoice<String>(
+            value: S.lang,
+            options: const [('en', 'English'), ('tr', 'Türkçe')],
+            onChanged: _setLang,
+          ),
+        ),
+        TourPageData(
+          panel: scheme.secondaryContainer,
+          art: const _LayoutsArt(),
+          title: S.tourLayoutsTitle,
+          text: S.tourLayoutsText,
+        ),
+        TourPageData(
+          panel: scheme.tertiaryContainer,
+          art: const _TrackpadArt(),
+          title: S.tourTrackpadTitle,
+          text: S.tourTrackpadText,
+        ),
+        TourPageData(
+          panel: scheme.primaryContainer,
+          art: const _DeleteArt(),
+          title: S.tourDeleteTitle,
+          text: S.tourDeleteText,
+        ),
+        TourPageData(
+          panel: scheme.tertiaryContainer,
+          art: const _VoiceArt(),
+          title: S.tourVoiceTitle,
+          text: S.tourVoiceText,
+        ),
+        TourPageData(
+          panel: scheme.secondaryContainer,
+          art: TourPrivacyArt(
+            icon: Icons.lock_outline,
+            chips: [
+              (Icons.wifi_off, S.chipNoInternet),
+              (Icons.visibility_off_outlined, S.chipNothingSaved),
+              (Icons.mic_none, S.chipVoiceOnPhone),
+              (Icons.code, S.chipOpenSource),
+            ],
+          ),
+          title: S.tourPrivacyTitle,
+          text: S.tourPrivacyText,
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Drawing helpers. Every drawing sits on a 280 x 230 canvas.
+
+/// Eased progress of [t] through the window [a, b].
+double _seg(double t, double a, double b) =>
+    Curves.easeInOut.transform(((t - a) / (b - a)).clamp(0.0, 1.0));
+
+/// Rebuilds its child every frame with the loop position 0..1.
+class _Loop extends StatefulWidget {
+  final Duration period;
+  final Widget Function(BuildContext context, double t) builder;
+  const _Loop({required this.period, required this.builder});
+
+  @override
+  State<_Loop> createState() => _LoopState();
+}
+
+class _LoopState extends State<_Loop> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: widget.period,
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (context, _) => widget.builder(context, _c.value),
+  );
+}
+
+KeyboardColors _kbColors(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? KeyboardColors.dark
+    : KeyboardColors.light;
+
+const _fRows = [
+  'f g ğ ı o d r n h p q w',
+  'u i e a ü t k m l y ş x',
+  'j ö v c ç z s b',
+];
+const _trqRows = [
+  'q w e r t y u ı o p ğ ü',
+  'a s d f g h j k l ş i',
+  'z x c v b n m ö ç',
+];
+const _qRows = ['q w e r t y u i o p', 'a s d f g h j k l', 'z x c v b n m'];
+
+const _kbW = 264.0, _rowH = 31.0, _kbPad = 4.0;
+const _kbH = _rowH * 4 + _kbPad * 2;
+
+/// Horizontal centre (0..1) of the bottom-row keys: ?123, globe, comma, space, full stop, enter.
+const _bottomFlex = [3, 2, 2, 10, 2, 3];
+double _bottomX(int i) {
+  final total = _bottomFlex.reduce((a, b) => a + b);
+  final before = _bottomFlex.take(i).fold(0, (a, b) => a + b);
+  return (before + _bottomFlex[i] / 2) / total;
+}
+
+/// Point on the drawn keyboard: [fx] across 0..1, [row] counted from the top, .5 = middle of row 0.
+Offset _kbPoint(double fx, double row) =>
+    Offset(_kbPad + fx * (_kbW - _kbPad * 2), _kbPad + row * _rowH);
+
+/// A small keyboard. [blank] 0..1 fades the labels out and melts the keys into the
+/// trackpad surface, as the real keyboard does while you hold space.
+class _MiniKeyboard extends StatelessWidget {
+  final List<String> rows;
+  final double blank;
+  final String? pressed;
+  final Widget? overlay;
+  const _MiniKeyboard({
+    super.key,
+    this.rows = _fRows,
+    this.blank = 0,
+    this.pressed,
+    this.overlay,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _kbColors(context);
+    Color tint(Color base, String id) {
+      final b = id == pressed ? Color.lerp(base, c.pressedTint, 0.45)! : base;
+      return Color.lerp(b, c.trackpad, blank)!;
+    }
+
+    Widget key(
+      String id, {
+      String? label,
+      IconData? icon,
+      bool special = false,
+      bool accent = false,
+      int flex = 2,
+      IconData? hint,
+    }) {
+      final base = accent ? c.accent : (special ? c.special : c.key);
+      final fg = accent ? c.onAccent : c.text;
+      return Expanded(
+        flex: flex,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 2.5),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tint(base, id),
+              borderRadius: BorderRadius.circular(4.5),
+              boxShadow: blank > 0.5
+                  ? null
+                  : [BoxShadow(color: c.shadow, offset: const Offset(0, 0.8))],
+            ),
+            child: Opacity(
+              opacity: 1 - blank,
+              child: Stack(
+                children: [
+                  Center(
+                    child: icon != null
+                        ? Icon(icon, size: 13, color: fg)
+                        : Text(
+                            label ?? id,
+                            style: TextStyle(
+                              fontSize: (label ?? id).length > 2 ? 8.5 : 12.5,
+                              color: fg,
+                              height: 1,
+                            ),
+                          ),
+                  ),
+                  if (hint != null)
+                    Positioned(
+                      top: 1.5,
+                      right: 1.5,
+                      child: Icon(hint, size: 7, color: c.subtle),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget letterRow(String r, {bool edges = false}) {
+      final letters = r.split(' ');
+      final spare = 12 - letters.length - (edges ? 3 : 0);
+      return SizedBox(
+        height: _rowH,
+        child: Row(
+          children: [
+            if (edges)
+              key('shift', icon: Icons.arrow_upward, special: true, flex: 3),
+            if (spare > 0) Spacer(flex: spare),
+            for (final l in letters) key(l),
+            if (spare > 0) Spacer(flex: spare),
+            if (edges)
+              key(
+                'del',
+                icon: Icons.backspace_outlined,
+                special: true,
+                flex: 3,
+              ),
+          ],
+        ),
+      );
+    }
+
+    final board = Container(
+      width: _kbW,
+      height: _kbH,
+      padding: const EdgeInsets.all(_kbPad),
+      decoration: BoxDecoration(
+        color: c.background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          letterRow(rows[0]),
+          letterRow(rows[1]),
+          letterRow(rows[2], edges: true),
+          SizedBox(
+            height: _rowH,
+            child: Row(
+              children: [
+                key('123', label: '?123', special: true, flex: _bottomFlex[0]),
+                key(
+                  'globe',
+                  icon: Icons.language,
+                  special: true,
+                  flex: _bottomFlex[1],
+                ),
+                key(',', flex: _bottomFlex[2], hint: Icons.mic),
+                key('space', label: '', flex: _bottomFlex[3]),
+                key('.', flex: _bottomFlex[4]),
+                key(
+                  'enter',
+                  icon: Icons.keyboard_return,
+                  accent: true,
+                  flex: _bottomFlex[5],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (overlay == null) return board;
+    return SizedBox(
+      width: _kbW,
+      height: _kbH,
+      child: Stack(clipBehavior: Clip.none, children: [board, overlay!]),
+    );
+  }
+}
+
+/// A fingertip; [press] 0..1 shrinks it a little as it touches down.
+class _Finger extends StatelessWidget {
+  final Offset at;
+  final double opacity;
+  final double press;
+  const _Finger(this.at, {this.opacity = 1, this.press = 1});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = 30 - 6 * press;
+    return Positioned(
+      left: at.dx - d / 2,
+      top: at.dy - d / 2,
+      child: IgnorePointer(
+        child: Opacity(
+          opacity: opacity.clamp(0.0, 1.0),
+          child: Container(
+            width: d,
+            height: d,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0x55000000),
+              border: Border.all(color: const Color(0xCCFFFFFF), width: 2),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A text field above the keyboard.
+class _Field extends StatelessWidget {
+  final Widget child;
+  const _Field(this.child);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: _kbW,
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: DefaultTextStyle(
+        style: TextStyle(fontSize: 15, color: scheme.onSurface, height: 1.2),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Blinking text cursor.
+Widget _caret(BuildContext context, double t, {double blinkHz = 2}) {
+  final on = (t * blinkHz * 4) % 1 < 0.6;
+  return Container(
+    width: 2,
+    height: 18,
+    color: on ? harfAccent : Colors.transparent,
+  );
+}
+
+Widget _fieldAndKeyboard(Widget field, Widget keyboard) => Column(
+  mainAxisAlignment: MainAxisAlignment.center,
+  children: [field, const SizedBox(height: 14), keyboard],
+);
+
+// ---------------------------------------------------------------------------
+// Pages.
+
+class _WelcomeArt extends StatelessWidget {
+  const _WelcomeArt();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 18,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(32),
+            child: Image.asset(
+              'assets/icon.png',
+              width: 132,
+              height: 132,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        Text(
+          S.appName,
+          style: TextStyle(
+            fontSize: 30,
+            fontWeight: FontWeight.w700,
+            color: scheme.onPrimaryContainer,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The globe key is tapped and the keyboard flips through F, Turkish Q and QWERTY.
+class _LayoutsArt extends StatelessWidget {
+  const _LayoutsArt();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const layouts = [
+      ('Türkçe F', _fRows),
+      ('Türkçe Q', _trqRows),
+      ('English Q', _qRows),
+    ];
+    return _Loop(
+      period: const Duration(milliseconds: 6000),
+      builder: (context, t) {
+        final i = (t * 3).floor() % 3;
+        final local = (t * 3) % 1;
+        final tapping = local > 0.78;
+        final (name, rows) = layouts[i];
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: Container(
+                key: ValueKey(name),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  name,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: _MiniKeyboard(
+                key: ValueKey(name),
+                rows: rows,
+                pressed: tapping ? 'globe' : null,
+                overlay: Stack(
+                  children: [
+                    _Finger(
+                      _kbPoint(_bottomX(1), 3.5),
+                      opacity: _seg(local, 0.6, 0.72) - _seg(local, 0.94, 1),
+                      press: tapping ? 1 : 0,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Hold space: the labels fade, the whole keyboard becomes a trackpad and the cursor follows the finger.
+class _TrackpadArt extends StatelessWidget {
+  const _TrackpadArt();
+
+  static const _text = 'Yarın sabah görüşürüz';
+
+  @override
+  Widget build(BuildContext context) => _Loop(
+    period: const Duration(milliseconds: 5200),
+    builder: (context, t) {
+      final blank = _seg(t, 0.2, 0.3) - _seg(t, 0.8, 0.9);
+      final move = _seg(t, 0.32, 0.7);
+      final cut = (_text.length - move * (_text.length - 5)).round();
+      final start = _kbPoint(_bottomX(3), 3.5);
+      final end = _kbPoint(0.16, 1.6);
+      final finger = Offset.lerp(start, end, move)!;
+      final c = _kbColors(context);
+      return _fieldAndKeyboard(
+        _Field(
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  _text.substring(0, cut),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
+                ),
+              ),
+              _caret(context, t),
+              Flexible(
+                child: Text(
+                  _text.substring(cut),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _MiniKeyboard(
+          blank: blank,
+          pressed: t > 0.08 && t < 0.78 ? 'space' : null,
+          overlay: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 8,
+                child: Opacity(
+                  opacity: blank,
+                  child: Center(
+                    child: Icon(Icons.open_with, size: 16, color: c.subtle),
+                  ),
+                ),
+              ),
+              _Finger(
+                finger,
+                opacity: _seg(t, 0.04, 0.1) - _seg(t, 0.74, 0.8),
+                press: t > 0.08 ? 1 : 0,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Slide left from backspace: whole words light up one by one and go when the finger lifts.
+class _DeleteArt extends StatelessWidget {
+  const _DeleteArt();
+
+  static const _words = ['Bu', 'akşam', 'sinemaya', 'gidelim', 'mi'];
+
+  @override
+  Widget build(BuildContext context) => _Loop(
+    period: const Duration(milliseconds: 5000),
+    builder: (context, t) {
+      final slide = _seg(t, 0.18, 0.6);
+      final selected = t < 0.18 ? 0 : (slide * 3).ceil().clamp(0, 3);
+      final gone = t > 0.66 && t < 0.94;
+      final start = _kbPoint(0.93, 2.5);
+      final end = _kbPoint(0.45, 2.3);
+      final keep = _words.length - (gone ? 3 : 0);
+      return _fieldAndKeyboard(
+        _Field(
+          Row(
+            children: [
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      for (var i = 0; i < keep; i++)
+                        TextSpan(
+                          text: i == 0 ? _words[i] : ' ${_words[i]}',
+                          style: i >= _words.length - selected && !gone
+                              ? TextStyle(
+                                  backgroundColor: harfAccent.withValues(
+                                    alpha: 0.28,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      if (gone) const TextSpan(text: ' '),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                ),
+              ),
+              _caret(context, t),
+            ],
+          ),
+        ),
+        _MiniKeyboard(
+          pressed: t > 0.1 && t < 0.64 ? 'del' : null,
+          overlay: Stack(
+            children: [
+              _Finger(
+                Offset.lerp(start, end, slide)!,
+                opacity: _seg(t, 0.04, 0.1) - _seg(t, 0.62, 0.68),
+                press: t > 0.1 ? 1 : 0,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Hold comma: the keyboard turns into the listening panel, words appear, ✓ puts them in.
+class _VoiceArt extends StatelessWidget {
+  const _VoiceArt();
+
+  static const _said = ['Akşam', 'yedide', 'kafede', 'buluşalım.'];
+
+  @override
+  Widget build(BuildContext context) => _Loop(
+    period: const Duration(milliseconds: 6400),
+    builder: (context, t) {
+      final c = _kbColors(context);
+      final panel = _seg(t, 0.2, 0.28) - _seg(t, 0.84, 0.9);
+      final heard = (_seg(t, 0.3, 0.72) * _said.length).ceil();
+      final inserted = t > 0.84;
+      final words = _said.take(heard).join(' ');
+      final keyboard = _MiniKeyboard(
+        pressed: t > 0.08 && t < 0.24 ? ',' : null,
+        overlay: Stack(
+          children: [
+            _Finger(
+              _kbPoint(_bottomX(2), 3.5),
+              opacity: _seg(t, 0.03, 0.08) - _seg(t, 0.22, 0.27),
+              press: t > 0.08 ? 1 : 0,
+            ),
+          ],
+        ),
+      );
+      final listening = Container(
+        width: _kbW,
+        height: _kbH,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        decoration: BoxDecoration(
+          color: c.background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: Text(
+                  heard == 0
+                      ? (S.lang == 'tr' ? 'Konuşabilirsin…' : 'Speak now…')
+                      : words,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: heard == 0 ? c.subtle : c.text,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 34,
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _Bars(t, c.accent, c.subtle.withValues(alpha: 0.35)),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                _dot(c.special, Icon(Icons.close, size: 14, color: c.text)),
+                const Spacer(),
+                _dot(
+                  t > 0.76
+                      ? Color.lerp(c.accent, Colors.black, 0.2)!
+                      : c.accent,
+                  Icon(Icons.check, size: 14, color: c.onAccent),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      return _fieldAndKeyboard(
+        _Field(
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  inserted ? _said.join(' ') : '',
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                ),
+              ),
+              _caret(context, t),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: _kbW,
+          height: _kbH,
+          child: Stack(
+            children: [
+              Opacity(opacity: 1 - panel, child: keyboard),
+              if (panel > 0)
+                Opacity(
+                  opacity: panel,
+                  child: Transform.translate(
+                    offset: Offset(0, 12 * (1 - panel)),
+                    child: listening,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  static Widget _dot(Color color, Widget child) => Container(
+    width: 28,
+    height: 28,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    child: Center(child: child),
+  );
+}
+
+/// Waveform bars that breathe while the person speaks.
+class _Bars extends CustomPainter {
+  final double t;
+  final Color color, idle;
+  _Bars(this.t, this.color, this.idle);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const barW = 3.0, gap = 3.0;
+    final count = (size.width / (barW + gap)).floor();
+    final talking = t > 0.3 && t < 0.74;
+    final p = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = barW;
+    for (var i = 0; i < count; i++) {
+      final phase = t * 40 + i * 0.55;
+      final v = talking
+          ? (0.25 +
+                0.75 *
+                    (0.5 + 0.5 * math.sin(phase)) *
+                    (0.5 + 0.5 * math.sin(phase * 0.37 + i)))
+          : 0.0;
+      final h = 3 + v * (size.height - 6);
+      final x = i * (barW + gap) + barW / 2;
+      p.color = v > 0.05 ? color : idle;
+      canvas.drawLine(
+        Offset(x, size.height / 2 - h / 2),
+        Offset(x, size.height / 2 + h / 2),
+        p,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bars old) => true;
+}

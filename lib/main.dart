@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app/intro_page.dart';
 import 'app/settings_page.dart';
 import 'app/strings.dart';
 import 'keyboard/keyboard_app.dart';
@@ -24,10 +25,39 @@ class HarfApp extends StatefulWidget {
 }
 
 class _HarfAppState extends State<HarfApp> {
-  String _lang = 'en';
+  String _lang = S.lang;
+
+  /// Null until the stored settings are read; then whether the tour was already seen.
+  bool? _onboarded;
+
+  @override
+  void initState() {
+    super.initState();
+    S.langChanged.addListener(_onLang);
+    AppBridge.prefs().then((p) {
+      if (!mounted) return;
+      S.setLang(p.lang);
+      setState(() => _onboarded = p.onboarded);
+    });
+  }
+
+  @override
+  void dispose() {
+    S.langChanged.removeListener(_onLang);
+    super.dispose();
+  }
+
+  void _onLang() {
+    if (S.langChanged.value != _lang) setState(() => _lang = S.langChanged.value);
+  }
 
   void _onPrefs(Prefs p) {
-    if (p.lang != _lang) setState(() => _lang = S.lang = p.lang);
+    if (p.lang != S.lang) S.setLang(p.lang);
+  }
+
+  Future<void> _finishIntro() async {
+    setState(() => _onboarded = true);
+    await AppBridge.set(Prefs.keyOnboarded, true);
   }
 
   @override
@@ -39,7 +69,11 @@ class _HarfAppState extends State<HarfApp> {
       debugShowCheckedModeBanner: false,
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
-      home: SettingsPage(key: ValueKey(_lang), onPrefs: _onPrefs),
+      home: switch (_onboarded) {
+        null => const Scaffold(),
+        false => IntroPage(onDone: _finishIntro),
+        true => SettingsPage(key: ValueKey(_lang), onPrefs: _onPrefs),
+      },
     );
   }
 }
