@@ -32,7 +32,8 @@ void main() {
         ),
       ));
       expect(tester.takeException(), isNull);
-      expect(st.levels.length, 64);
+      expect(st.level.value, inInclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.byIcon(Icons.close));
       expect(cancelled, isTrue);
       if (phase == VoicePhase.listening) expect(find.textContaining('Merhaba nasılsın'), findsOneWidget);

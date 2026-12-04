@@ -135,9 +135,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
           setState(() => _suggestions = list);
         }
       case 'voiceLevel':
-        if (_voice != null) {
-          setState(() => _voice!.addLevel((call.arguments as num).toDouble()));
-        }
+        // Straight to the waveform's notifier: no rebuild of the keyboard 25 times a second.
+        _voice?.addLevel((call.arguments as num).toDouble());
       case 'voiceText':
         final m = call.arguments as Map;
         if (_voice != null) {
@@ -765,16 +764,17 @@ class _KeyboardAppState extends State<KeyboardApp> {
         color: th.background,
         child: SizedBox(
           height: height,
+          // Keys and voice panel cross-fade with a slight zoom: the incoming one settles from
+          // 96 % while the outgoing one fades, so the keyboard never jumps or slides.
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            switchInCurve: Curves.easeOut,
+            duration: const Duration(milliseconds: 280),
+            reverseDuration: const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
             transitionBuilder: (child, a) => FadeTransition(
               opacity: a,
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, 0.04),
-                  end: Offset.zero,
-                ).animate(a),
+              child: ScaleTransition(
+                scale: Tween(begin: 0.96, end: 1.0).animate(a),
                 child: child,
               ),
             ),

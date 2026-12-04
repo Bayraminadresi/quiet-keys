@@ -37,6 +37,8 @@ Hold the comma key (it has a small 🎤) and speak. Your words appear as you tal
 
 Speech is recognised **on the phone** by Android's on-device recognizer, so it works in airplane mode. Setup in the app takes two taps: allow the microphone, then download the offline speech pack for Turkish or English (Android downloads it once; Quiet Keys itself has no internet access). Voice typing needs Android 12 or newer and a phone with on-device recognition (most phones with Google services).
 
+On Android 13 and newer the keyboard records the microphone itself and streams it into one continuous recognition session, so no words are lost between sentences and the recognizer's start tone does not play. The waveform follows how loudly you speak.
+
 ## Privacy
 
 - **No internet access.** The app does not have Android's internet permission. It asks only for vibration and, for voice typing, the microphone.

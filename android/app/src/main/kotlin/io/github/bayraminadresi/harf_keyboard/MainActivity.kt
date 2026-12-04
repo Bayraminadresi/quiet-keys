@@ -73,9 +73,34 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var voiceSetupPending = false
 
+    /**
+     * Diagnostics, started over adb: recognizes `voice_test.pcm` (16 kHz mono PCM) from the
+     * app's own external files folder and writes the text to the log (tag QuietKeysVoice).
+     */
+    private fun voiceSelfTest(intent: Intent?) {
+        val lang = intent?.getStringExtra("voiceSelfTest") ?: return
+        val file = java.io.File(getExternalFilesDir(null), "voice_test.pcm")
+        if (!file.exists()) return
+        val started = android.os.SystemClock.elapsedRealtime()
+        VoiceInput(this, object : VoiceInput.Events {
+            override fun onLevel(level: Float) {}
+            override fun onText(finalText: String, partial: String) =
+                android.util.Log.i("QuietKeysVoice", "text final=[$finalText] partial=[$partial]").let {}
+            override fun onDone(text: String) =
+                android.util.Log.i("QuietKeysVoice", "DONE after ${android.os.SystemClock.elapsedRealtime() - started} ms: [$text]").let {}
+            override fun onError(code: String) = android.util.Log.i("QuietKeysVoice", "ERROR $code").let {}
+        }).startFromFile(lang, file)
+    }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        voiceSelfTest(intent)
+    }
+
     /** The keyboard's voice panel sent the person here to set voice typing up. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        voiceSelfTest(intent)
         if (intent.getBooleanExtra(EXTRA_VOICE_SETUP, false)) channel?.invokeMethod("voiceSetup", null)
     }
 
