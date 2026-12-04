@@ -6,6 +6,7 @@ import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
 import android.speech.SpeechRecognizer
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -664,16 +665,35 @@ class HarfImeService : InputMethodService() {
         }
     }
 
-    private fun vibrate() {
-        val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    private val vibrator: Vibrator by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         }
+    }
+
+    /** A short, crisp click: the phone's own click effect where it has one. */
+    private val keyEffect: VibrationEffect by lazy {
+        val click = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            vibrator.areAllEffectsSupported(VibrationEffect.EFFECT_CLICK) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+        if (click) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+        else VibrationEffect.createOneShot(15, VibrationEffect.DEFAULT_AMPLITUDE)
+    }
+
+    /**
+     * Key-press vibration. Quiet Keys has its own on/off switch for it, so on Android 13+ it is
+     * sent as hardware feedback: as touch feedback Android drops it whenever the phone's
+     * system-wide "Touch feedback" is off, even with the keyboard's switch on.
+     */
+    private fun vibrate() {
         if (!vibrator.hasVibrator()) return
-        val strength = prefs.getInt("vibrateMs", 12).coerceIn(5, 60)
-        vibrator.vibrate(VibrationEffect.createOneShot(strength.toLong(), VibrationEffect.DEFAULT_AMPLITUDE))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator.vibrate(keyEffect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK))
+        } else {
+            vibrator.vibrate(keyEffect)
+        }
     }
 
     private fun dp(v: Int): Int =
