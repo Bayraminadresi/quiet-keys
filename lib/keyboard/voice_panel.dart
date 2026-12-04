@@ -104,7 +104,14 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
             onTap: st.held || st.phase != VoicePhase.listening ? null : widget.onDone,
             child: Column(
               children: [
-                const Spacer(flex: 5),
+                // What you say, live: settled words in full colour, the guess still forming dimmer.
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
+                    child: _LiveText(st, c),
+                  ),
+                ),
                 SizedBox(
                   height: 20,
                   child: AnimatedSwitcher(
@@ -171,6 +178,36 @@ class _VoicePanelState extends State<VoicePanel> with SingleTickerProviderStateM
             ),
           ),
       ],
+    );
+  }
+}
+
+class _LiveText extends StatelessWidget {
+  final VoiceState st;
+  final KeyboardColors c;
+  const _LiveText(this.st, this.c);
+
+  @override
+  Widget build(BuildContext context) {
+    final partial = st.partial.trim();
+    if (st.finalText.isEmpty && partial.isEmpty) return const SizedBox.expand();
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: SingleChildScrollView(
+        reverse: true,
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(text: st.finalText, style: TextStyle(color: c.text)),
+            if (partial.isNotEmpty)
+              TextSpan(
+                text: '${st.finalText.isEmpty ? '' : ' '}$partial',
+                style: TextStyle(color: c.text.withValues(alpha: 0.55)),
+              ),
+          ]),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, height: 1.35, fontWeight: FontWeight.w500),
+        ),
+      ),
     );
   }
 }

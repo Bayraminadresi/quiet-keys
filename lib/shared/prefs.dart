@@ -38,9 +38,9 @@ class Prefs {
 
   bool get numberRow => _b(keyNumberRow, false);
   bool get autoCaps => _b(keyAutoCaps, true);
-  bool get doubleSpace => _b(keyDoubleSpace, true);
+  bool get doubleSpace => _b(keyDoubleSpace, false);
   bool get vibrate => _b(keyVibrate, true);
-  bool get sound => _b(keySound, false);
+  bool get sound => _b(keySound, true);
 
   /// system | light | dark
   String get theme => _s(keyTheme, 'system');

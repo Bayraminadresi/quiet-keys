@@ -79,9 +79,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
   /// Suggestion strip: allowed in this field, and the words to show (best first).
   bool _suggestField = false;
 
-  /// The strip appears once there is something to suggest in this field, then stays put
-  /// so the keyboard does not change height while typing. An empty strip takes no room.
-  bool _stripShown = false;
 
   /// Hold-to-talk: the finger that opened voice typing and is still down. Lifting it
   /// inserts the words; sliding it up arms cancel, sliding back down disarms it.
@@ -123,7 +120,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _multiLine = m['multiLine'] as bool;
           _voiceReady = m['voiceReady'] as bool;
           _suggestField = m['suggest'] == true;
-          _stripShown = false;
           _suggestions = const [];
           _page = _Page.letters;
           _lastWasSpace = false;
@@ -145,7 +141,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
         if (list.join('\u0000') != _suggestions.join('\u0000')) {
           setState(() {
             _suggestions = list;
-            if (list.isNotEmpty) _stripShown = true;
           });
         }
       case 'voiceLevel':
@@ -839,8 +834,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final navInset = MediaQuery.viewPaddingOf(context).bottom;
     const topPad = 6.0;
     final bottomPad = 6.0 + navInset;
-    final strip =
-        _prefs.suggest && _suggestField && _kind == 'text' && _stripShown
+    final strip = _prefs.suggest && _suggestField && _kind == 'text'
         ? _stripH
         : 0.0;
     final keysHeight = rows.length * keyH + topPad + bottomPad;

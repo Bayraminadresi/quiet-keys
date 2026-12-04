@@ -28,6 +28,16 @@ object WordStore {
     private val next = HashMap<String, HashMap<String, Int>>()
 
     private var loaded = false
+
+    /** Built-in common words per language ("tr", "en"), most frequent first; read from assets once. */
+    private val dictionaries = HashMap<String, List<String>>()
+
+    private fun dictionary(context: Context, lang: String): List<String> = dictionaries.getOrPut(lang) {
+        runCatching {
+            context.assets.open("words_$lang.txt").bufferedReader().readLines()
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { lower(it) }
+        }.getOrDefault(emptyList())
+    }
     private var unsaved = 0
 
     fun lower(s: String): String = s.lowercase(TR)
@@ -128,8 +138,29 @@ object WordStore {
      * that usually follow [prev]. Best first.
      */
     @Synchronized
-    fun suggest(context: Context, prev: String?, prefix: String, n: Int = 3): List<String> {
+    fun suggest(context: Context, prev: String?, prefix: String, lang: String = "tr", n: Int = 3): List<String> {
         load(context)
+        val learned = learnedSuggest(prev, prefix, n)
+        if (learned.size >= n) return learned
+        // Fill up from the built-in word list: the keyboard's language first, then the other.
+        val out = ArrayList(learned)
+        val seen = learned.map { lower(it) }.toHashSet()
+        val p = lower(prefix)
+        for (l in listOf(lang, if (lang == "tr") "en" else "tr")) {
+            for (w in dictionary(context, l)) {
+                if (out.size >= n) return out
+                val k = lower(w)
+                if (k in seen || k.length <= p.length || !k.startsWith(p)) continue
+                seen += k
+                out += w
+            }
+            // With nothing typed, common words of the keyboard's own language only.
+            if (p.isEmpty()) break
+        }
+        return out
+    }
+
+    private fun learnedSuggest(prev: String?, prefix: String, n: Int): List<String> {
         val after = prev?.let { next[lower(it)] }
         val ranked: List<String> = if (prefix.isEmpty()) {
             after?.entries?.sortedByDescending { it.value }?.map { it.key } ?: emptyList()

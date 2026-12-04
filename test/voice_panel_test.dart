@@ -39,6 +39,7 @@ void main() {
         // Hold-to-talk look: no buttons, no clock, just the light and one line of text.
         expect(find.byIcon(Icons.close), findsNothing);
         expect(find.byIcon(Icons.check), findsNothing);
+        expect(find.textContaining('Merhaba nasılsın'), findsOneWidget);
         if (phase == VoicePhase.listening) {
           await tester.tap(find.byType(VoicePanel));
           expect(done, isTrue);

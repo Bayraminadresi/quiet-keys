@@ -321,7 +321,8 @@ class HarfImeService : InputMethodService() {
             val after = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
             if (after.isEmpty() || !after[0].isLetter()) {
                 val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: "")
-                words = WordStore.suggest(this, c.prev, c.prefix).map { w ->
+                val lang = if (prefs.getString("layout", "f") == "q") "en" else "tr"
+                words = WordStore.suggest(this, c.prev, c.prefix, lang).map { w ->
                     when {
                         c.prefix.length > 1 && c.prefix == WordStore.upper(c.prefix) -> WordStore.upper(w)
                         c.prefix.isNotEmpty() && c.prefix[0].isUpperCase() -> WordStore.capitalize(w)
@@ -502,7 +503,7 @@ class HarfImeService : InputMethodService() {
 
     private fun feedback(kind: String) {
         if (prefs.getBoolean("vibrate", true)) vibrate()
-        if (prefs.getBoolean("sound", false)) {
+        if (prefs.getBoolean("sound", true)) {
             val fx = when (kind) {
                 "delete" -> AudioManager.FX_KEYPRESS_DELETE
                 "space" -> AudioManager.FX_KEYPRESS_SPACEBAR
