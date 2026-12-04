@@ -756,7 +756,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
     };
     final th = dark ? KeyboardColors.dark : KeyboardColors.light;
     final rows = _rows();
-    final keyH = _prefs.keyHeightDp;
+    // Symbol pages have fewer rows than the letters (with the number row on): they take the
+    // same total height with slightly taller keys, so the keyboard never changes size.
+    final letterRowCount = _kl.letterRows.length + (_prefs.numberRow ? 1 : 0) + 1; // + bottom row
+    final keyH = _kind == 'text' && rows.length < letterRowCount
+        ? _prefs.keyHeightDp * letterRowCount / rows.length
+        : _prefs.keyHeightDp;
     // The keyboard window reaches under the navigation bar; keep the keys above it.
     final navInset = MediaQuery.viewPaddingOf(context).bottom;
     const topPad = 6.0;
