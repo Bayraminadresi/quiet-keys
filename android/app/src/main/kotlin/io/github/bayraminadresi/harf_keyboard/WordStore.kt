@@ -42,6 +42,23 @@ object WordStore {
 
     fun lower(s: String): String = s.lowercase(TR)
 
+    /** Lower case without Turkish marks, so "selamu" still finds "selamünaleyküm". */
+    fun fold(s: String): String {
+        val b = StringBuilder(s.length)
+        for (ch in lower(s)) b.append(
+            when (ch) {
+                'ç' -> 'c'; 'ğ' -> 'g'; 'ı' -> 'i'; 'ö' -> 'o'; 'ş' -> 's'; 'ü' -> 'u'
+                'â' -> 'a'; 'î' -> 'i'; 'û' -> 'u'; 'ê' -> 'e'; '’' -> '\''
+                else -> ch
+            }
+        )
+        return b.toString()
+    }
+
+    /** [word] (lower case) continues [prefix] (lower case), exactly or ignoring Turkish marks. */
+    private fun continues(word: String, prefix: String, foldedPrefix: String): Boolean =
+        word.length > prefix.length && (word.startsWith(prefix) || fold(word).startsWith(foldedPrefix))
+
     @Synchronized
     fun load(context: Context) {
         if (loaded) return
@@ -146,11 +163,12 @@ object WordStore {
         val out = ArrayList(learned)
         val seen = learned.map { lower(it) }.toHashSet()
         val p = lower(prefix)
+        val fp = fold(p)
         for (l in listOf(lang, if (lang == "tr") "en" else "tr")) {
             for (w in dictionary(context, l)) {
                 if (out.size >= n) return out
                 val k = lower(w)
-                if (k in seen || k.length <= p.length || !k.startsWith(p)) continue
+                if (k in seen || !continues(k, p, fp)) continue
                 seen += k
                 out += w
             }
@@ -166,8 +184,9 @@ object WordStore {
             after?.entries?.sortedByDescending { it.value }?.map { it.key } ?: emptyList()
         } else {
             val p = lower(prefix)
+            val fp = fold(p)
             counts.entries
-                .filter { it.key.length > p.length && it.key.startsWith(p) }
+                .filter { continues(it.key, p, fp) }
                 .sortedByDescending { it.value + 6 * (after?.get(it.key) ?: 0) }
                 .map { it.key }
         }

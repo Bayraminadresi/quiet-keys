@@ -330,6 +330,11 @@ class HarfImeService : InputMethodService() {
                         else -> w
                     }
                 }
+                // Nothing (or little) to offer for an unknown word: show the word itself, so a tap
+                // writes it with a space and the keyboard learns it for next time.
+                if (c.prefix.length >= 2 && words.size < 3 && words.none { WordStore.lower(it) == WordStore.lower(c.prefix) }) {
+                    words = words + c.prefix
+                }
             }
         }
         channel.invokeMethod("suggestions", words)
