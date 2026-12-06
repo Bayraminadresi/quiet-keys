@@ -6,6 +6,7 @@ On the phone: Settings -> Learned words -> Export. That saves Download/QuietKeys
     adb pull /sdcard/Download/QuietKeys-words.txt
     python tool/merge_learned.py QuietKeys-words.txt            # shows what would be added
     python tool/merge_learned.py QuietKeys-words.txt --write    # adds them
+    options: --min=1 (also words typed once), --skip=word1,word2 (slips or names to leave out)
 
 The built-in lists ship to everyone, so this leaves out what is personal or unsure:
 words typed only once (often slips), words written with a capital (names), words on
@@ -39,7 +40,9 @@ def main() -> None:
         sys.exit(__doc__)
     write = "--write" in sys.argv
     english = "--en" in sys.argv
-    min_count = 2
+    # --min=1 also takes words typed once; --skip=a,b leaves out words judged by hand (slips, names).
+    min_count = next((int(a[6:]) for a in sys.argv if a.startswith("--min=")), 2)
+    skip = {low(w) for a in sys.argv if a.startswith("--skip=") for w in a[7:].split(",") if w}
 
     tr = read_list("words_tr.txt")
     en = read_list("words_en.txt")
@@ -56,7 +59,9 @@ def main() -> None:
             continue
         word, count = parts[0].strip(), int(parts[1])
         reason = None
-        if count < min_count:
+        if low(word) in known:
+            reason = "already listed"
+        elif count < min_count:
             reason = "once"
         elif word[:1].isupper():
             reason = "capital (name?)"
@@ -64,8 +69,8 @@ def main() -> None:
             reason = "not a plain word"
         elif blocked(word, exact, prefixes):
             reason = "offensive list"
-        elif low(word) in known:
-            reason = "already listed"
+        elif low(word) in skip:
+            reason = "left out by hand"
         if reason:
             skipped.append((word, count, reason))
             continue
