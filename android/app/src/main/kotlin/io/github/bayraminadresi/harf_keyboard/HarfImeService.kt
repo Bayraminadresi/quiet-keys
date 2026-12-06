@@ -342,15 +342,23 @@ class HarfImeService : InputMethodService() {
         if (c.prefix.isNotEmpty()) WordStore.learn(this, c.prev, c.prefix, c.sentenceStart)
     }
 
-    /** Replaces the word being typed with [word] and a space. */
+    /** The rest of the word the cursor is in, after the cursor ("" when it sits at a word's end). */
+    private fun wordAfter(ic: android.view.inputmethod.InputConnection): String =
+        WORD_HEAD.find(ic.getTextAfterCursor(40, 0)?.toString() ?: "")?.value ?: ""
+
+    /**
+     * Replaces the word being typed with [word] and a space. With the cursor inside or at the
+     * start of a word (going back to fix it), the whole word is replaced and no space is added.
+     */
     private fun pick(word: String) {
         val ic = currentInputConnection ?: return
         val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: "")
+        val tail = if (selStart == selEnd) wordAfter(ic) else ""
         ic.beginBatchEdit()
-        if (c.prefix.isNotEmpty()) ic.deleteSurroundingText(c.prefix.length, 0)
-        ic.commitText("$word ", 1)
+        if (c.prefix.isNotEmpty() || tail.isNotEmpty()) ic.deleteSurroundingText(c.prefix.length, tail.length)
+        ic.commitText(if (tail.isEmpty()) "$word " else word, 1)
         ic.endBatchEdit()
-        autoSpaceAt = selStart - c.prefix.length + word.length + 1
+        autoSpaceAt = if (tail.isEmpty()) selStart - c.prefix.length + word.length + 1 else -1
         if (learnField && suggestionsOn()) WordStore.learn(this, c.prev, word, c.sentenceStart)
     }
 
@@ -437,10 +445,13 @@ class HarfImeService : InputMethodService() {
         var words = emptyList<String>()
         var fix = false
         if (selStart == selEnd) {
-            val after = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
-            if (after.isEmpty() || !after[0].isLetter()) {
-                val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: "")
-                if (c.prefix.isNotEmpty()) pending = c
+            // With the cursor inside or at the start of a word (going back to fix it), suggest
+            // for the whole word.
+            val tail = wordAfter(ic)
+            run {
+                val typed = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: "")
+                val c = if (tail.isEmpty()) typed else WordContext(typed.prefix + tail, typed.prev, typed.sentenceStart)
+                if (tail.isEmpty() && c.prefix.isNotEmpty()) pending = c
                 val lang = lang()
                 val completions = WordStore.suggest(this, c.prev, c.prefix, lang).map { w ->
                     when {
@@ -589,7 +600,9 @@ class HarfImeService : InputMethodService() {
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
         val multiLine = info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
         val noAction = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
-        if (multiLine || noAction || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
+        // Like other keyboards: a field that asks for an action (search, go, send) gets it even when
+        // it can hold several lines, as browsers' search boxes do; a new line only when it asks for none.
+        if (noAction || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
             if (multiLine) ic.commitText("\n", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         } else {
             ic.performEditorAction(action)
@@ -619,7 +632,7 @@ class HarfImeService : InputMethodService() {
             }
         }
         val enterAction = when {
-            multiLine || noAction -> "newline"
+            noAction -> "newline"
             action == EditorInfo.IME_ACTION_GO -> "go"
             action == EditorInfo.IME_ACTION_SEARCH -> "search"
             action == EditorInfo.IME_ACTION_SEND -> "send"
@@ -666,6 +679,7 @@ class HarfImeService : InputMethodService() {
 }
 
 private val WORD_TAIL = Regex("\\p{L}[\\p{L}'’]*$")
+private val WORD_HEAD = Regex("^(?:\\p{L}|['’](?=\\p{L}))+")
 private const val SEPARATORS = " .,?!:;\n"
 private const val PUNCTUATION = ".,?!:;"
 
