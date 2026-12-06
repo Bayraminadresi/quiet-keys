@@ -94,6 +94,19 @@ object WordStore {
         }
     }
 
+    /**
+     * The learned words as text, most used first: "word<TAB>count" per line, written the way the
+     * person writes them. Offensive words stay out. For adding them to the built-in lists.
+     */
+    @Synchronized
+    fun export(context: Context): String {
+        load(context)
+        return counts.entries
+            .filter { !Blocklist.isBlocked(it.key) }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .joinToString("") { "${forms[it.key] ?: it.key}\t${it.value}\n" }
+    }
+
     @Synchronized
     fun size(context: Context): Int {
         load(context)

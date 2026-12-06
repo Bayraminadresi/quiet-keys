@@ -25,6 +25,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.log10
 import kotlin.math.sqrt
 
@@ -59,7 +60,14 @@ class VoiceInput(private val context: Context, private val events: Events) {
     private var streaming = false
     private var gotResult = false
     private var recorder: Thread? = null
-    @Volatile private var recording = false
+    /** Tells the current recorder thread to stop; each thread has its own, so an old one cannot keep running. */
+    private var recorderAlive: AtomicBoolean? = null
+    /** The last recorder thread; the next one waits for it to let go of the microphone. */
+    private var lastRecorder: Thread? = null
+    /** Bumped for every new recognizer and on cancel: callbacks from an older one are ignored. */
+    private var gen = 0
+    /** When the recognizer was restarted lately, to stop a restart loop that hears nothing. */
+    private val restarts = ArrayDeque<Long>()
     private var pipeWrite: ParcelFileDescriptor.AutoCloseOutputStream? = null
     private var pipeRead: ParcelFileDescriptor? = null
     private var testFile: File? = null
@@ -83,6 +91,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         running = true
         stopping = false
         gotResult = false
+        restarts.clear()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !streamingRefused) {
             startStreaming()
         } else {
@@ -100,12 +109,16 @@ class VoiceInput(private val context: Context, private val events: Events) {
             main.postDelayed({ if (running && stopping) finish() }, 2500)
             return
         }
-        if (partial.isEmpty()) finish() else recognizer?.stopListening()
+        if (partial.isEmpty()) return finish()
+        recognizer?.stopListening()
+        // Should the last result never come, still end with the text so far.
+        main.postDelayed({ if (running && stopping) finish() }, 2500)
     }
 
     fun cancel() {
         running = false
         stopping = false
+        gen++
         stopRecording()
         streaming = false
         main.removeCallbacksAndMessages(null)
@@ -118,9 +131,25 @@ class VoiceInput(private val context: Context, private val events: Events) {
 
     private fun recognizer(): SpeechRecognizer =
         recognizer ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
-            it.setRecognitionListener(listener)
+            it.setRecognitionListener(listener(gen))
             recognizer = it
         }
+
+    /** Drops the recognizer; the next recognizer() call makes a new one, whose callbacks count. */
+    private fun dropRecognizer() {
+        gen++
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+    }
+
+    /** Ends with the text so far and an error for the panel. */
+    private fun fail(code: String) {
+        val text = joined()
+        cancel()
+        if (text.isNotEmpty()) events.onDone(text)
+        events.onError(code)
+    }
 
     // ------------------------------------------------------------ streaming (Android 13+)
 
@@ -143,6 +172,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         }
         // Our copy of the read end stays open until the session is over: the recognizer may
         // receive the intent only once it is bound, after this call returns.
+        runCatching { pipeRead?.close() }
         pipeRead = pipe[0]
         recognizer().startListening(intent)
         startRecording()
@@ -152,8 +182,13 @@ class VoiceInput(private val context: Context, private val events: Events) {
     private fun startRecording() {
         val out = pipeWrite ?: return
         val file = testFile
-        recording = true
+        val alive = AtomicBoolean(true)
+        recorderAlive = alive
+        val previous = lastRecorder
         recorder = Thread {
+            // The previous session's thread must let go of the microphone first; two recordings
+            // at once can leave the new one silent.
+            runCatching { previous?.join(600) }
             val frame = ShortArray(RATE / 50) // 20 ms
             val bytes = ByteArray(frame.size * 2)
             var record: AudioRecord? = null
@@ -167,10 +202,12 @@ class VoiceInput(private val context: Context, private val events: Events) {
                         MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
                         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, bytes.size * 8)
                     )
+                    if (record.state != AudioRecord.STATE_INITIALIZED) throw MicError("microphone not available")
                     record.startRecording()
+                    if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicError("microphone busy")
                 }
                 var sent = 0
-                while (recording) {
+                while (alive.get()) {
                     val n: Int
                     if (input != null) {
                         val got = input.read(bytes)
@@ -180,7 +217,9 @@ class VoiceInput(private val context: Context, private val events: Events) {
                         Thread.sleep(20) // real time, as from a microphone
                     } else {
                         n = record!!.read(frame, 0, frame.size)
-                        if (n <= 0) continue
+                        // A negative count is an error (microphone taken away): stop, do not spin.
+                        if (n < 0) throw MicError("read error $n")
+                        if (n == 0) continue
                         for (i in 0 until n) {
                             bytes[2 * i] = (frame[i].toInt() and 0xff).toByte()
                             bytes[2 * i + 1] = (frame[i].toInt() shr 8).toByte()
@@ -195,6 +234,8 @@ class VoiceInput(private val context: Context, private val events: Events) {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "recording ended: ${e.message}")
+                // The microphone failed (not the pipe closing at the end): say so instead of hanging.
+                if (e is MicError && alive.get()) main.post { if (running && alive.get()) fail("audio") }
             } finally {
                 runCatching { record?.stop() }
                 runCatching { record?.release() }
@@ -203,11 +244,13 @@ class VoiceInput(private val context: Context, private val events: Events) {
                 if (file != null) main.post { if (running) stop() }
             }
         }.apply { name = "voice-recorder"; start() }
+        lastRecorder = recorder
     }
 
     /** Ends the audio; the recorder thread closes the stream, which ends the recognition session. */
     private fun stopRecording() {
-        recording = false
+        recorderAlive?.set(false)
+        recorderAlive = null
         if (recorder == null) runCatching { pipeWrite?.close() }
         recorder = null
         pipeWrite = null
@@ -250,45 +293,48 @@ class VoiceInput(private val context: Context, private val events: Events) {
         events.onText(finished.toString(), "")
     }
 
-    private val listener = object : RecognitionListener {
+    private fun listener(g: Int) = object : RecognitionListener {
+        /** False for a recognizer that was replaced or cancelled: its late callbacks do nothing. */
+        private fun live() = g == gen && running
+
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {
             // Only in microphone mode; streaming measures the audio itself.
-            if (!streaming) events.onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+            if (live() && !streaming) events.onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
         }
 
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
 
         override fun onPartialResults(partialResults: Bundle?) {
+            if (!live()) return
             partial = best(partialResults)?.trim() ?: partial
+            if (partial.isNotEmpty()) restarts.clear()
             events.onText(finished.toString(), partial)
         }
 
         override fun onSegmentResults(segmentResults: Bundle) {
+            if (!live()) return
             gotResult = true
+            restarts.clear()
             addFinal(best(segmentResults))
         }
 
         override fun onEndOfSegmentedSession() {
-            if (!running) return
+            if (!live()) return
             if (partial.isNotBlank()) addFinal(partial)
-            if (stopping || testFile != null) finish() else restartStreaming()
+            if (stopping || testFile != null) finish() else restart()
         }
 
         override fun onResults(results: Bundle?) {
+            if (!live()) return
             addFinal(best(results) ?: partial)
-            if (!running) return
-            if (streaming) {
-                if (stopping) finish() else restartStreaming()
-            } else {
-                if (stopping) finish() else listen()
-            }
+            if (stopping) finish() else restart()
         }
 
         override fun onError(error: Int) {
-            if (!running) return
+            if (!live()) return
             Log.i(TAG, "recognizer error $error (streaming=$streaming)")
             if (streaming && !gotResult && partial.isEmpty() &&
                 error in listOf(SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS, ERROR_NOT_SUPPORTED)
@@ -296,16 +342,18 @@ class VoiceInput(private val context: Context, private val events: Events) {
                 // This recognizer does not take our audio: use its own microphone from now on.
                 streamingRefused = true
                 stopRecording()
-                recognizer?.destroy()
-                recognizer = null
+                dropRecognizer()
                 if (stopping) finish() else listen()
                 return
             }
             when (error) {
                 // Silence or nothing understood: keep listening, or finish if asked to.
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                    if (stopping) finish() else if (streaming) restartStreaming() else listen()
-                SpeechRecognizer.ERROR_CLIENT -> if (stopping) finish()
+                    if (stopping) finish() else restart()
+                // The recognizer tripped over itself (a start right after a stop, a lost connection
+                // to the recognition service): start over with a new one instead of going quiet.
+                SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY, ERROR_SERVER_DISCONNECTED ->
+                    if (stopping) finish() else restart(fresh = true)
                 else -> {
                     val code = when (error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "permission"
@@ -315,10 +363,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
                         SpeechRecognizer.ERROR_AUDIO -> "audio"
                         else -> "error$error"
                     }
-                    val text = joined()
-                    cancel()
-                    if (text.isNotEmpty()) events.onDone(text)
-                    events.onError(code)
+                    fail(code)
                 }
             }
         }
@@ -326,11 +371,28 @@ class VoiceInput(private val context: Context, private val events: Events) {
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
-    /** The session ended on its own (it should not, while audio flows): start a new one. */
-    private fun restartStreaming() {
-        stopRecording()
-        recognizer?.cancel()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) startStreaming() else listen()
+    /**
+     * The session ended (a pause, silence, a hiccup) while the person still wants to talk: listen
+     * again. A recognizer that keeps failing without hearing anything would loop forever, so after
+     * a few quick restarts it ends with an error instead. A streaming session, and with [fresh] a
+     * busy or confused recognizer, gets a new recognizer a moment later so the old one can let go.
+     */
+    private fun restart(fresh: Boolean = false) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        restarts.addLast(now)
+        while (restarts.isNotEmpty() && now - restarts.first() > 4000) restarts.removeFirst()
+        if (restarts.size > 5) return fail("busy")
+        // Words heard but not yet final would be lost to the new session: keep them.
+        if (partial.isNotBlank()) addFinal(partial)
+        val stream = streaming
+        if (stream) stopRecording()
+        if (stream || fresh) dropRecognizer()
+        val g = gen
+        main.postDelayed({
+            if (!running || g != gen) return@postDelayed
+            if (stopping) return@postDelayed finish()
+            if (stream && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) startStreaming() else listen()
+        }, if (stream || fresh) 150L else 0L)
     }
 
     private fun best(b: Bundle?): String? =
@@ -340,6 +402,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         private const val TAG = "QuietKeysVoice"
         private const val RATE = 16000
         private const val ERROR_NOT_SUPPORTED = 14 // SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT
+        private const val ERROR_SERVER_DISCONNECTED = 11 // SpeechRecognizer.ERROR_SERVER_DISCONNECTED
 
         /** Set once the recognizer turns down our audio stream; this process then uses microphone mode. */
         @Volatile private var streamingRefused = false
@@ -429,6 +492,9 @@ class VoiceInput(private val context: Context, private val events: Events) {
         }
     }
 }
+
+/** The microphone could not be opened or stopped giving audio. */
+private class MicError(message: String) : IOException(message)
 
 /**
  * Mutes the short tone some recognizers play when they start listening, for under a second.

@@ -39,6 +39,7 @@ class AppBridge {
   static Future<int> learnedCount() async =>
       await _ch.invokeMethod<int>('learnedCount') ?? 0;
   static Future<void> clearLearned() => _ch.invokeMethod('clearLearned');
+  static Future<String?> exportLearned() => _ch.invokeMethod<String>('exportLearned');
 
   /// Sets the app language (system | en | tr) and returns the settings as they now are.
   static Future<Prefs> setLang(String choice) async =>
@@ -132,6 +133,14 @@ class _SettingsPageState extends State<SettingsPage> {
     if (ok != true) return;
     await AppBridge.clearLearned();
     _refreshLearned();
+  }
+
+  Future<void> _exportLearned() async {
+    final name = await AppBridge.exportLearned();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(name == null ? S.exportFailed : S.exportedTo(name))),
+    );
   }
 
   int _tick = 0;
@@ -431,9 +440,18 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             title: Text(S.clearLearned),
             subtitle: Text(S.learnedWords(_learned)),
-            trailing: TextButton(
-              onPressed: _learned == 0 ? null : _confirmClear,
-              child: Text(S.clear),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton(
+                  onPressed: _learned == 0 ? null : _exportLearned,
+                  child: Text(S.exportLearned),
+                ),
+                TextButton(
+                  onPressed: _learned == 0 ? null : _confirmClear,
+                  child: Text(S.clear),
+                ),
+              ],
             ),
           ),
           _Header(S.voice, key: _voiceKey),

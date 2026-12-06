@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.16.2';
+  static const appVersion = '1.17.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -94,6 +94,9 @@ class S {
     'Tuşların üstündeki satır, daha önce yazdıklarından kelime önerir. Yalnız bu telefonda öğrenilir; şifre alanlarında asla.',
   );
   static String get clearLearned => _t('Learned words', 'Öğrenilen kelimeler');
+  static String get exportLearned => _t('Export', 'Dışa aktar');
+  static String exportedTo(String name) => _t('Saved to Downloads: $name', 'İndirilenler klasörüne kaydedildi: $name');
+  static String get exportFailed => _t('Could not save the words', 'Kelimeler kaydedilemedi');
   static String learnedWords(int n) =>
       _t(n == 1 ? '1 word' : '$n words', '$n kelime');
   static String get clear => _t('Clear', 'Sil');

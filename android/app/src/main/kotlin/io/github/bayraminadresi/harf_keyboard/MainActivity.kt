@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
                     result.success(KeyboardPrefs.toMap(this, prefs))
                 }
                 "learnedCount" -> result.success(WordStore.size(this))
+                "exportLearned" -> result.success(exportLearned())
                 "clearLearned" -> {
                     WordStore.clear(this)
                     result.success(null)
@@ -81,6 +82,26 @@ class MainActivity : FlutterActivity() {
     private var pendingMic: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
     private var voiceSetupPending = false
+
+    /** Saves the learned words to Downloads/QuietKeys-words.txt; returns the file name, or null. */
+    private fun exportLearned(): String? = runCatching {
+        val name = "QuietKeys-words.txt"
+        val resolver = contentResolver
+        val downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        // Replace an earlier export of this app rather than piling up "(1)", "(2)" copies.
+        resolver.delete(
+            downloads,
+            "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+            arrayOf(name)
+        )
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+        }
+        val uri = resolver.insert(downloads, values) ?: return null
+        resolver.openOutputStream(uri)?.use { it.write(WordStore.export(this).toByteArray()) } ?: return null
+        name
+    }.getOrNull()
 
     /**
      * Diagnostics, started over adb: recognizes `voice_test.pcm` (16 kHz mono PCM) from the
