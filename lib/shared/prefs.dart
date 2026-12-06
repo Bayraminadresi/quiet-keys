@@ -107,14 +107,21 @@ class Prefs {
   /// Word suggestions above the keys, learned from what the person types (on the phone only).
   bool get suggest => _b(keySuggest, true);
 
+  /// The default matches the key size Bayram found just right on his phone (56 dp a row);
+  /// before 1.18.0 it was 51.
   static const minKeyHeight = 38.0,
-      maxKeyHeight = 66.0,
-      defaultKeyHeight = 51.0;
+      maxKeyHeight = 70.0,
+      defaultKeyHeight = 56.0,
+      _oldDefaultKeyHeight = 51.0;
 
   /// Key height in dp: set with the slider; older versions stored s / m / l.
   double get keyHeightDp {
     final v = raw[keyKeyHeightDp];
-    if (v is num) return v.toDouble().clamp(minKeyHeight, maxKeyHeight);
+    // The old default, which "Reset" stored, follows the new one.
+    if (v is num && v.toDouble() != _oldDefaultKeyHeight) {
+      return v.toDouble().clamp(minKeyHeight, maxKeyHeight);
+    }
+    if (v is num) return defaultKeyHeight;
     return switch (keyHeight) {
       's' => 44,
       'l' => 58,

@@ -44,7 +44,7 @@ class KeyView extends StatelessWidget {
         : (pressed ? Color.lerp(bg, colors.pressedTint, 0.35)! : bg);
     final long = (label?.length ?? 0) > 2;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       child: AnimatedContainer(
         duration: pressed ? const Duration(milliseconds: 40) : _fade,
         curve: Curves.easeOut,
@@ -62,7 +62,7 @@ class KeyView extends StatelessWidget {
             children: [
               Center(
                 child: icon != null
-                    ? Icon(icon, size: 21, color: fg)
+                    ? Icon(icon, size: 23, color: fg)
                     : Text(
                         label ?? '',
                         maxLines: 1,
@@ -71,7 +71,7 @@ class KeyView extends StatelessWidget {
                           color: style == KeyStyle.normal && long
                               ? colors.subtle
                               : fg,
-                          fontSize: small || long ? 14 : 22,
+                          fontSize: small || long ? 15 : 26,
                           height: 1,
                         ),
                       ),
