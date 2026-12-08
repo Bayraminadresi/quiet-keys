@@ -55,21 +55,42 @@ class ClipPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onBack,
-                child: Container(
-                  width: 52,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: c.special, borderRadius: BorderRadius.circular(8)),
-                  child: Text('ABC', style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w600)),
+              // Two tabs: the page you are on (Clipboard) is the one in the box; ABC goes back.
+              Container(
+                height: 36,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(color: c.special, borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onBack,
+                      child: Container(
+                        width: 52,
+                        alignment: Alignment.center,
+                        child: Text('ABC', style: TextStyle(color: c.subtle, fontSize: 14, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: c.key,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: c.accent, width: 1.5),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.content_paste, size: 16, color: c.accent),
+                          const SizedBox(width: 6),
+                          Text(t('Clipboard', 'Pano'),
+                              style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Icon(Icons.content_paste, size: 18, color: c.subtle),
-              const SizedBox(width: 6),
-              Text(t('Clipboard', 'Pano'), style: TextStyle(color: c.text, fontSize: 15, fontWeight: FontWeight.w600)),
               const Spacer(),
               if (clips.any((e) => !e.pinned))
                 GestureDetector(

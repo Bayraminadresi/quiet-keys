@@ -1,5 +1,7 @@
 package io.github.bayraminadresi.harf_keyboard
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
@@ -44,6 +46,16 @@ class HarfImeService : InputMethodService() {
 
     /** Autocorrection allowed: not in fields that asked for no suggestions. */
     private var autoFixField = false
+
+    /**
+     * Text copied since the keyboard last typed anything, offered in the strip for one tap;
+     * gone once something is typed (it stays on the clipboard). [freshClipSecret] when Android
+     * marks it sensitive (a password): the strip then shows dots instead.
+     */
+    private var freshClip: String? = null
+    private var freshClipSecret = false
+    private var freshClipAt = 0L
+    private var clipListener: ClipboardManager.OnPrimaryClipChangedListener? = null
     private var learnField = false
 
     /** Where the space added after a picked suggestion ends, so punctuation can replace it. */
@@ -90,6 +102,7 @@ class HarfImeService : InputMethodService() {
             WordStore.load(this)
         }.start()
         ClipStore.start(this) { prefs.getBoolean("clipHistory", true) }
+        watchClipboard()
         KeySounds.load(this)
         voice = VoiceInput(this, object : VoiceInput.Events {
             override fun onLevel(level: Float) = channel.invokeMethod("voiceLevel", level.toDouble())
@@ -112,6 +125,7 @@ class HarfImeService : InputMethodService() {
     override fun onDestroy() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         ClipStore.stop(this)
+        clipListener?.let { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(it) }
         KeySounds.release()
         voice.cancel()
         flutterView?.detachFromFlutterEngine()
@@ -152,6 +166,7 @@ class HarfImeService : InputMethodService() {
             }
         }
         channel.invokeMethod("start", editorMap(info))
+        pushClip()
         pushSuggestions()
     }
 
@@ -166,6 +181,33 @@ class HarfImeService : InputMethodService() {
 
     override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo?) {
         dust.update(info)
+    }
+
+    private fun watchClipboard() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val l = ClipboardManager.OnPrimaryClipChangedListener {
+            runCatching {
+                val clip = cm.primaryClip ?: return@runCatching
+                if (clip.itemCount == 0) return@runCatching
+                val text = clip.getItemAt(0).coerceToText(this)?.toString() ?: return@runCatching
+                if (text.isBlank()) return@runCatching
+                freshClip = text
+                freshClipSecret = Build.VERSION.SDK_INT >= 33 &&
+                    clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+                freshClipAt = System.currentTimeMillis()
+                pushClip()
+            }
+        }
+        cm.addPrimaryClipChangedListener(l)
+        clipListener = l
+    }
+
+    /** Tells the strip which copied text to offer, if any (null hides it). */
+    private fun pushClip() {
+        val text = freshClip
+        if (text != null && System.currentTimeMillis() - freshClipAt > FRESH_CLIP_MS) freshClip = null
+        val shown = freshClip?.let { if (freshClipSecret) "•".repeat(minOf(it.length, 8)) else it.replace(Regex("\\s+"), " ").trim() }
+        channel.invokeMethod("clip", shown)
     }
 
     private fun dustOn() = prefs.getBoolean("deleteDust", true)
@@ -198,7 +240,18 @@ class HarfImeService : InputMethodService() {
 
     private fun handle(method: String, args: Any?): Any? {
         val ic = currentInputConnection
+        if (method in TYPING && freshClip != null) {
+            freshClip = null
+            pushClip()
+        }
         when (method) {
+            "pasteClip" -> {
+                val text = freshClip
+                freshClip = null
+                pushClip()
+                if (text != null) ic?.commitText(text, 1)
+                return capsMode()
+            }
             "prefs" -> return KeyboardPrefs.toMap(this, prefs)
             "caps" -> return capsMode()
             "setPref" -> {
@@ -778,6 +831,12 @@ private val WORD_TAIL = Regex("\\p{L}[\\p{L}'’]*$")
 private val WORD_HEAD = Regex("^(?:\\p{L}|['’](?=\\p{L}))+")
 private const val SEPARATORS = " .,?!:;\n"
 private const val PUNCTUATION = ".,?!:;"
+
+/** Anything the keyboard writes or erases: after it, a copied text is no longer offered. */
+private val TYPING = setOf("commit", "pick", "delete", "enter", "doubleSpace", "swipeDeleteEnd", "voiceStart", "undo", "redo")
+
+/** A copy older than this is not offered in the strip. */
+private const val FRESH_CLIP_MS = 60 * 60 * 1000L
 
 /** The system wraps the input view in WRAP_CONTENT; this keeps the keyboard at the height Dart asks for. */
 class FixedHeightFrame(context: Context) : FrameLayout(context) {

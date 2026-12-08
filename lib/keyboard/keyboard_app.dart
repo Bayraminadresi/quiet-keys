@@ -91,6 +91,9 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   /// Suggestion strip: the words to show (best first).
   List<String> _suggestions = const [];
+
+  /// Text just copied, offered in the strip until something is typed (dots for a password).
+  String? _clipOffer;
   static const _stripH = 42.0;
 
   /// Trackpad mode (hold space): labels fade out and the whole keyboard moves the cursor.
@@ -143,6 +146,9 @@ class _KeyboardAppState extends State<KeyboardApp> {
         }
       case 'prefs':
         _applyPrefs(Prefs.fromDynamic(call.arguments));
+      case 'clip':
+        final text = call.arguments as String?;
+        if (text != _clipOffer) setState(() => _clipOffer = text);
       case 'suggestions':
         final m = call.arguments as Map;
         final list = List<String>.from(m['words'] as List);
@@ -1160,13 +1166,60 @@ class _KeyboardAppState extends State<KeyboardApp> {
         ),
       ),
     );
-    Widget tool(IconData icon, VoidCallback onTap) => GestureDetector(
+    // A tool whose page is open is shown pressed, like a selected tab.
+    Widget tool(IconData icon, VoidCallback onTap, {bool on = false}) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
         width: 38,
         height: double.infinity,
-        child: Icon(icon, size: 21, color: th.subtle),
+        child: Center(
+          child: Container(
+            width: 34,
+            height: 30,
+            decoration: BoxDecoration(
+              color: on ? th.special : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 21, color: on ? th.text : th.subtle),
+          ),
+        ),
+      ),
+    );
+    final offer = _clipOffer;
+    Widget clipOffer(String text) => Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          _feedback('key');
+          _channel.invokeMethod('pasteClip').then((caps) {
+            if (mounted && caps is int) setState(() => _applyCaps(caps));
+          });
+        },
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: th.special,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.content_paste, size: 16, color: th.subtle),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: th.text, fontSize: 15),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
     Widget divider() => Container(
@@ -1181,7 +1234,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Row(
           children: [
-            tool(Icons.emoji_emotions_outlined, () {
+            tool(Icons.emoji_emotions_outlined, on: _page == _Page.emoji, () {
               _feedback('key');
               setState(
                 () =>
@@ -1192,17 +1245,22 @@ class _KeyboardAppState extends State<KeyboardApp> {
               _feedback('key');
               _channel.invokeMethod('undo');
             }),
-            slot(order[0], false),
-            divider(),
-            slot(order[1], true),
-            divider(),
-            slot(order[2], false),
+            if (offer != null)
+              clipOffer(offer)
+            else ...[
+              slot(order[0], false),
+              divider(),
+              slot(order[1], true),
+              divider(),
+              slot(order[2], false),
+            ],
             tool(Icons.redo, () {
               _feedback('key');
               _channel.invokeMethod('redo');
             }),
             tool(
               Icons.content_paste,
+              on: _page == _Page.clips,
               () => _page == _Page.clips
                   ? setState(() => _page = _Page.letters)
                   : _openClips(),
