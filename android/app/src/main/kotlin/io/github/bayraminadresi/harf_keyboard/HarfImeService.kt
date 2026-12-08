@@ -10,7 +10,9 @@ import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterTextureView
@@ -28,6 +30,7 @@ class HarfImeService : InputMethodService() {
     private lateinit var channel: MethodChannel
     private lateinit var prefs: SharedPreferences
     private var container: FixedHeightFrame? = null
+    private lateinit var dust: DustOverlay
     private var flutterView: FlutterView? = null
     private var heightDp = 260
     private var selStart = 0
@@ -38,6 +41,9 @@ class HarfImeService : InputMethodService() {
 
     /** This field may show suggestions and learn words (text, not a password, not marked private). */
     private var suggestField = false
+
+    /** Autocorrection allowed: not in fields that asked for no suggestions. */
+    private var autoFixField = false
     private var learnField = false
 
     /** Where the space added after a picked suggestion ends, so punctuation can replace it. */
@@ -60,6 +66,7 @@ class HarfImeService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         prefs = KeyboardPrefs.of(this)
+        dust = DustOverlay(this)
         heightDp = prefs.getInt("_heightDp", 260)
         val loader = FlutterInjector.instance().flutterLoader()
         loader.startInitialization(applicationContext)
@@ -135,6 +142,15 @@ class HarfImeService : InputMethodService() {
         autoSpaceAt = -1
         lastFix = null
         engine.lifecycleChannel.appIsResumed()
+        // Where the app shows its text, so deleted letters can crumble right there.
+        dust.update(null)
+        if (dustOn()) {
+            runCatching {
+                currentInputConnection?.requestCursorUpdates(
+                    InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+                )
+            }
+        }
         channel.invokeMethod("start", editorMap(info))
         pushSuggestions()
     }
@@ -142,9 +158,28 @@ class HarfImeService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         voice.cancel()
+        dust.hide()
         WordStore.save(this)
         channel.invokeMethod("finish", null)
         engine.lifecycleChannel.appIsInactive()
+    }
+
+    override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo?) {
+        dust.update(info)
+    }
+
+    private fun dustOn() = prefs.getBoolean("deleteDust", true)
+
+    /**
+     * Lets [gone] crumble where it was in the app ([rect], found before deleting); returns what
+     * the keys should show crumbling instead: nothing when it went at the text, or all of it
+     * when the app does not say where its text is.
+     */
+    private fun dustAt(gone: String, rect: android.graphics.RectF?): String {
+        val parent = container
+        if (gone.isEmpty() || rect == null || parent == null) return gone
+        dust.burst(parent, gone, rect)
+        return ""
     }
 
     override fun onUpdateSelection(
@@ -217,8 +252,10 @@ class HarfImeService : InputMethodService() {
             }
             "delete" -> {
                 // What was deleted goes back to the keys, which let it crumble to dust.
-                val gone = if (undoFix()) "" else deleteBackward()
-                return mapOf("caps" to capsMode(), "gone" to gone)
+                // Only text selected by sliding from ⌫ crumbles to dust (swipeDeleteEnd), not
+                // single letters or held ⌫.
+                if (!undoFix()) deleteBackward()
+                return mapOf("caps" to capsMode(), "gone" to "")
             }
             "undo" -> {
                 lastFix = null
@@ -266,7 +303,10 @@ class HarfImeService : InputMethodService() {
                 var gone = ""
                 if (swipeAnchor >= 0) {
                     if (commit && selStart != selEnd) {
-                        gone = ic?.getSelectedText(0)?.toString() ?: ""
+                        val lo = minOf(selStart, selEnd)
+                        val hi = maxOf(selStart, selEnd)
+                        val rect = if (dustOn()) dust.rectBefore(hi, hi - lo) else null
+                        gone = dustAt(ic?.getSelectedText(0)?.toString() ?: "", rect)
                         ic?.commitText("", 1)
                     } else {
                         ic?.setSelection(swipeAnchor, swipeAnchor)
@@ -397,7 +437,7 @@ class HarfImeService : InputMethodService() {
      * likely meant. Leaves names alone (a capital in the middle of a sentence) and shortcuts.
      */
     private fun autocorrect(): Fix? {
-        if (!suggestField || !suggestionsOn() || !autocorrectOn()) return null
+        if (!autoFixField || !suggestionsOn() || !autocorrectOn()) return null
         val ic = currentInputConnection ?: return null
         if (selStart != selEnd) return null
         val after = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
@@ -491,7 +531,8 @@ class HarfImeService : InputMethodService() {
                 ) {
                     WordStore.correction(this, c.prefix, lang)?.let {
                         add(matchCase(c.prefix, it))
-                        fix = true
+                        // Marked as the fix only where space will put it in.
+                        fix = autoFixField
                         // Keep what was typed one tap away, to refuse the correction.
                         add(c.prefix)
                     }
@@ -696,7 +737,11 @@ class HarfImeService : InputMethodService() {
             cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
         val privateField = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         val noSuggestions = info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
-        suggestField = kind == "text" && cls == InputType.TYPE_CLASS_TEXT && !password && !noSuggestions
+        // Some note apps (Google Keep) ask for no suggestions in the body of a note, and only after
+        // the cursor is moved; like other keyboards, a multi-line text still gets the strip, but
+        // nothing in such a field is ever changed without a tap.
+        suggestField = kind == "text" && cls == InputType.TYPE_CLASS_TEXT && !password && (!noSuggestions || multiLine)
+        autoFixField = suggestField && !noSuggestions
         learnField = suggestField && !privateField
         return mapOf(
             "kind" to kind,
