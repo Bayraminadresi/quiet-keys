@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.18.0';
+  static const appVersion = '1.19.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -60,6 +60,11 @@ class S {
   static String get feedback => _t('Key press', 'Tuşa basınca');
   static String get vibrate => _t('Vibrate', 'Titreşim');
   static String get sound => _t('Sound', 'Ses');
+  static String get deleteDust => _t('Dust when deleting', 'Silerken toz efekti');
+  static String get deleteDustBody => _t(
+    'Deleted letters crumble into little grains above the keys.',
+    'Silinen harfler tuşların üstünde küçük parçalara ayrılıp savrulur.',
+  );
   static String get vibrateStyle => _t('Vibration feel', 'Titreşim hissi');
   static String get vibrateLight => _t('Light', 'Hafif');
   static String get vibrateClick => _t('Click', 'Tık');

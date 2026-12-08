@@ -511,6 +511,12 @@ class _SettingsPageState extends State<SettingsPage> {
             value: _p.sound,
             onChanged: (v) => _set(Prefs.keySound, v),
           ),
+          SwitchListTile(
+            title: Text(S.deleteDust),
+            subtitle: Text(S.deleteDustBody),
+            value: _p.deleteDust,
+            onChanged: (v) => _set(Prefs.keyDeleteDust, v),
+          ),
           _Header(S.look),
           _Segmented(
             title: S.theme,

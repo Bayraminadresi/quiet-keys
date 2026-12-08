@@ -319,6 +319,29 @@ object WordStore {
         return false
     }
 
+    /**
+     * Known words one slip away from [word] (lower case, most used first), for offering other
+     * words when the person goes back into a finished word. Words typed before come first.
+     */
+    @Synchronized
+    fun similar(context: Context, word: String, lang: String, n: Int = 3): List<String> {
+        load(context)
+        val k = lower(word)
+        if (k.length < 2 || !isWord(k)) return emptyList()
+        val main = dict(context, lang)
+        val scored = ArrayList<Pair<String, Int>>()
+        for (c in edits1(k)) {
+            if (c == k || c.length < 2 || Blocklist.isBlocked(c)) continue
+            val score = when {
+                counts.containsKey(c) -> 1_000_000 + (counts[c] ?: 0)
+                main.rank.containsKey(c) -> 500_000 - main.rank[c]!!
+                else -> continue
+            }
+            scored += c to score
+        }
+        return scored.sortedByDescending { it.second }.take(n).map { (c, _) -> forms[c] ?: main.shown[c] ?: c }
+    }
+
     /** Letters, with an apostrophe inside for Turkish suffixes ("Ali'nin"); 2 to 32 long. */
     fun isWord(s: String): Boolean =
         s.length in 2..32 && s[0].isLetter() && s.last().isLetter() && s.all { it.isLetter() || it == '\'' || it == '’' }

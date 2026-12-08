@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
 import 'clip_panel.dart';
+import 'dust.dart';
 import 'emoji_panel.dart';
 import 'keyboard_theme.dart';
 import 'keyboard_widgets.dart';
@@ -87,12 +88,16 @@ class _KeyboardAppState extends State<KeyboardApp> {
   int? _holdPointer;
   double? _holdY;
   DateTime _holdAt = DateTime.now();
+
   /// Suggestion strip: the words to show (best first).
   List<String> _suggestions = const [];
   static const _stripH = 42.0;
 
   /// Trackpad mode (hold space): labels fade out and the whole keyboard moves the cursor.
   bool _trackpad = false;
+
+  /// Deleted text crumbling to dust above the keys.
+  final _dust = DustController();
   bool _selecting = false;
   VoiceState? _voice;
 
@@ -359,8 +364,18 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   Future<void> _delete() async {
     _lastWasSpace = false;
-    final caps = await _channel.invokeMethod<int>('delete') ?? 0;
-    if (mounted) setState(() => _applyCaps(caps));
+    _afterDelete(await _channel.invokeMethod('delete'));
+  }
+
+  /// The native side answers a delete with the caps mode and the text that went.
+  void _afterDelete(Object? r) {
+    if (!mounted) return;
+    final m = r is Map ? r : const {};
+    final gone = m['gone'];
+    if (_prefs.deleteDust && gone is String && gone.isNotEmpty) {
+      _dust.burst(gone);
+    }
+    setState(() => _applyCaps(m['caps'] is int ? m['caps'] as int : 0));
   }
 
   void _feedback(String kind) => _channel.invokeMethod('feedback', kind);
@@ -631,7 +646,11 @@ class _KeyboardAppState extends State<KeyboardApp> {
         setState(() => _touches.removeWhere((_, v) => identical(v, t)));
         // Already held for a moment: lifting the finger always inserts.
         if (id != null) {
-          _beginHold(id, null, DateTime.now().subtract(const Duration(seconds: 1)));
+          _beginHold(
+            id,
+            null,
+            DateTime.now().subtract(const Duration(seconds: 1)),
+          );
         }
         _startVoice();
       });
@@ -711,8 +730,14 @@ class _KeyboardAppState extends State<KeyboardApp> {
   void _typeEmoji(String e) {
     _feedback('key');
     _channel.invokeMethod('commit', e);
-    final recent = [e, ..._prefs.emojiRecent.where((x) => x != e)].take(32).join(' ');
-    _channel.invokeMethod('setPref', {'key': Prefs.keyEmojiRecent, 'value': recent});
+    final recent = [
+      e,
+      ..._prefs.emojiRecent.where((x) => x != e),
+    ].take(32).join(' ');
+    _channel.invokeMethod('setPref', {
+      'key': Prefs.keyEmojiRecent,
+      'value': recent,
+    });
   }
 
   Future<void> _openClips() async {
@@ -824,10 +849,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
     }
     if (t.swipeWords >= 0) {
       _channel
-          .invokeMethod<int>('swipeDeleteEnd', !cancel && t.swipeWords > 0)
-          .then((c) {
-            if (mounted) setState(() => _applyCaps(c ?? 0));
-          });
+          .invokeMethod('swipeDeleteEnd', !cancel && t.swipeWords > 0)
+          .then(_afterDelete);
     } else if (!cancel) {
       if (t.popup != null && t.layoutPopup) {
         final layouts = _prefs.enabledLayouts;
@@ -869,7 +892,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final bottomPad = 6.0 + navInset;
     // The strip also holds the emoji and clipboard buttons, so it stays in every typing field;
     // without suggestions its word slots are simply empty.
-    final strip = !_password && (_kind == 'text' || _kind == 'email' || _kind == 'url')
+    final strip =
+        !_password && (_kind == 'text' || _kind == 'email' || _kind == 'url')
         ? _stripH
         : 0.0;
     final keysHeight = rows.length * keyH + topPad + bottomPad;
@@ -924,42 +948,65 @@ class _KeyboardAppState extends State<KeyboardApp> {
                     )
                   : KeyedSubtree(
                       key: const ValueKey('keys'),
-                      child: Column(
+                      child: Stack(
                         children: [
-                          if (strip > 0)
-                            SizedBox(height: strip, child: _strip(th)),
-                          Expanded(
-                            child: switch (_page) {
-                              _Page.emoji => EmojiPanel(
-                                  colors: th,
-                                  recent: _prefs.emojiRecent,
-                                  t: _t,
-                                  bottomInset: navInset,
-                                  onEmoji: _typeEmoji,
-                                  onDelete: () {
-                                    _feedback('delete');
-                                    _delete();
+                          Positioned.fill(
+                            child: Column(
+                              children: [
+                                if (strip > 0)
+                                  SizedBox(height: strip, child: _strip(th)),
+                                Expanded(
+                                  child: switch (_page) {
+                                    _Page.emoji => EmojiPanel(
+                                      colors: th,
+                                      recent: _prefs.emojiRecent,
+                                      t: _t,
+                                      bottomInset: navInset,
+                                      onEmoji: _typeEmoji,
+                                      onDelete: () {
+                                        _feedback('delete');
+                                        _delete();
+                                      },
+                                      onBack: () =>
+                                          setState(() => _page = _Page.letters),
+                                    ),
+                                    _Page.clips => ClipPanel(
+                                      colors: th,
+                                      clips: _clips,
+                                      enabled: _prefs.clipHistory,
+                                      t: _t,
+                                      bottomInset: navInset,
+                                      onPaste: (c) {
+                                        _feedback('key');
+                                        _channel.invokeMethod('commit', c.text);
+                                        setState(() => _page = _Page.letters);
+                                      },
+                                      onPin: (c) => _clipCall('pinClip', c.id),
+                                      onRemove: (c) =>
+                                          _clipCall('deleteClip', c.id),
+                                      onClear: () =>
+                                          _clipCall('clearClips', null),
+                                      onBack: () =>
+                                          setState(() => _page = _Page.letters),
+                                    ),
+                                    _ => _keyboard(
+                                      th,
+                                      rows,
+                                      keyH,
+                                      topPad,
+                                      keysHeight,
+                                    ),
                                   },
-                                  onBack: () => setState(() => _page = _Page.letters),
                                 ),
-                              _Page.clips => ClipPanel(
-                                  colors: th,
-                                  clips: _clips,
-                                  enabled: _prefs.clipHistory,
-                                  t: _t,
-                                  bottomInset: navInset,
-                                  onPaste: (c) {
-                                    _feedback('key');
-                                    _channel.invokeMethod('commit', c.text);
-                                    setState(() => _page = _Page.letters);
-                                  },
-                                  onPin: (c) => _clipCall('pinClip', c.id),
-                                  onRemove: (c) => _clipCall('deleteClip', c.id),
-                                  onClear: () => _clipCall('clearClips', null),
-                                  onBack: () => setState(() => _page = _Page.letters),
-                                ),
-                              _ => _keyboard(th, rows, keyH, topPad, keysHeight),
-                            },
+                              ],
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: DustLayer(
+                              controller: _dust,
+                              color: th.text,
+                              lineY: strip > 0 ? strip / 2 : 22,
+                            ),
                           ),
                         ],
                       ),
@@ -1116,7 +1163,11 @@ class _KeyboardAppState extends State<KeyboardApp> {
     Widget tool(IconData icon, VoidCallback onTap) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(width: 40, height: double.infinity, child: Icon(icon, size: 21, color: th.subtle)),
+      child: SizedBox(
+        width: 38,
+        height: double.infinity,
+        child: Icon(icon, size: 21, color: th.subtle),
+      ),
     );
     Widget divider() => Container(
       width: 1,
@@ -1132,14 +1183,30 @@ class _KeyboardAppState extends State<KeyboardApp> {
           children: [
             tool(Icons.emoji_emotions_outlined, () {
               _feedback('key');
-              setState(() => _page = _page == _Page.emoji ? _Page.letters : _Page.emoji);
+              setState(
+                () =>
+                    _page = _page == _Page.emoji ? _Page.letters : _Page.emoji,
+              );
+            }),
+            tool(Icons.undo, () {
+              _feedback('key');
+              _channel.invokeMethod('undo');
             }),
             slot(order[0], false),
             divider(),
             slot(order[1], true),
             divider(),
             slot(order[2], false),
-            tool(Icons.content_paste, () => _page == _Page.clips ? setState(() => _page = _Page.letters) : _openClips()),
+            tool(Icons.redo, () {
+              _feedback('key');
+              _channel.invokeMethod('redo');
+            }),
+            tool(
+              Icons.content_paste,
+              () => _page == _Page.clips
+                  ? setState(() => _page = _Page.letters)
+                  : _openClips(),
+            ),
           ],
         ),
       ),

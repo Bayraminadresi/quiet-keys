@@ -216,8 +216,19 @@ class HarfImeService : InputMethodService() {
                 return null
             }
             "delete" -> {
-                if (!undoFix()) deleteBackward()
-                return capsMode()
+                // What was deleted goes back to the keys, which let it crumble to dust.
+                val gone = if (undoFix()) "" else deleteBackward()
+                return mapOf("caps" to capsMode(), "gone" to gone)
+            }
+            "undo" -> {
+                lastFix = null
+                sendCtrl(KeyEvent.KEYCODE_Z, shift = false)
+                return null
+            }
+            "redo" -> {
+                lastFix = null
+                sendCtrl(KeyEvent.KEYCODE_Z, shift = true)
+                return null
             }
             "doubleSpace" -> {
                 // "word␣" + space → "word.␣"
@@ -252,11 +263,17 @@ class HarfImeService : InputMethodService() {
             }
             "swipeDeleteEnd" -> {
                 val commit = args == true
+                var gone = ""
                 if (swipeAnchor >= 0) {
-                    if (commit && selStart != selEnd) ic?.commitText("", 1) else ic?.setSelection(swipeAnchor, swipeAnchor)
+                    if (commit && selStart != selEnd) {
+                        gone = ic?.getSelectedText(0)?.toString() ?: ""
+                        ic?.commitText("", 1)
+                    } else {
+                        ic?.setSelection(swipeAnchor, swipeAnchor)
+                    }
                 }
                 swipeAnchor = -1
-                return capsMode()
+                return mapOf("caps" to capsMode(), "gone" to gone)
             }
             "voiceStart" -> {
                 voice.start(args as String)
@@ -480,6 +497,16 @@ class HarfImeService : InputMethodService() {
                     }
                 }
                 for (w in completions) add(w)
+                if (tail.isNotEmpty()) {
+                    // Back in a finished word, to change it: a whole known word has few longer
+                    // forms, so also offer words one slip away and what the part before the
+                    // cursor could become; the word itself keeps the strip from staying empty.
+                    for (w in WordStore.similar(this, c.prefix, lang)) add(matchCase(c.prefix, w))
+                    if (typed.prefix.isNotEmpty()) {
+                        for (w in WordStore.suggest(this, typed.prev, typed.prefix, lang)) add(matchCase(typed.prefix, w))
+                    }
+                    if (out.isEmpty()) add(c.prefix)
+                }
                 // Nothing (or little) to offer for an unknown word: show the word itself, so a tap
                 // writes it with a space and the keyboard learns it for next time.
                 if (unknown && out.size < 3) add(c.prefix)
@@ -582,16 +609,39 @@ class HarfImeService : InputMethodService() {
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()
     }
 
-    private fun deleteBackward() {
-        val ic = currentInputConnection ?: return
+    /** Deletes the selection or the character before the cursor; returns what was deleted. */
+    private fun deleteBackward(): String {
+        val ic = currentInputConnection ?: return ""
         val selected = ic.getSelectedText(0)
-        when {
-            !selected.isNullOrEmpty() -> ic.commitText("", 1)
-            ic.getTextBeforeCursor(1, 0).isNullOrEmpty() ->
+        val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+        return when {
+            !selected.isNullOrEmpty() -> {
+                ic.commitText("", 1)
+                selected.toString()
+            }
+            before.isEmpty() -> {
                 // Nothing we can see before the cursor: let the app decide (chips, terminals…).
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-            else -> ic.deleteSurroundingTextInCodePoints(1, 0)
+                ""
+            }
+            else -> {
+                ic.deleteSurroundingTextInCodePoints(1, 0)
+                if (before.length == 2 && Character.isSurrogatePair(before[0], before[1])) before else before.takeLast(1)
+            }
         }
+    }
+
+    /**
+     * Undo / redo: Ctrl+Z and Ctrl+Shift+Z, which Android's text fields and browsers understand;
+     * the app keeps the history, so this undoes typing, pasting and deleting alike.
+     */
+    private fun sendCtrl(code: Int, shift: Boolean) {
+        val ic = currentInputConnection ?: return
+        val t = android.os.SystemClock.uptimeMillis()
+        var meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        if (shift) meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
     }
 
     private fun enter() {

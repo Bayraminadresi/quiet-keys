@@ -21,6 +21,7 @@ class Prefs {
   static const keyVibrateStrength = 'vibrateStrength';
   static const keyVibrateLength = 'vibrateLength';
   static const keyFilterOffensive = 'filterOffensive';
+  static const keyDeleteDust = 'deleteDust';
   static const keyClipHistory = 'clipHistory';
   static const keyShortcuts = 'shortcuts';
   static const keyEmojiRecent = 'emojiRecent';
@@ -68,6 +69,9 @@ class Prefs {
   /// Custom vibration: strength in percent (1–100) and length in ms (5–40).
   int get vibrateStrength => raw[keyVibrateStrength] is num ? (raw[keyVibrateStrength] as num).round().clamp(1, 100) : 100;
   int get vibrateLength => raw[keyVibrateLength] is num ? (raw[keyVibrateLength] as num).round().clamp(5, 40) : 15;
+
+  /// Deleted letters crumble to dust above the keys.
+  bool get deleteDust => _b(keyDeleteDust, true);
 
   /// Keep offensive words out of suggestions and voice typing.
   bool get filterOffensive => _b(keyFilterOffensive, true);
