@@ -213,15 +213,15 @@ class HarfImeService : InputMethodService() {
     private fun dustOn() = prefs.getBoolean("deleteDust", true)
 
     /**
-     * Lets [gone] crumble where it was in the app ([rect], found before deleting); returns what
+     * Lets [gone] crumble where it was in the app ([lines], found before deleting); returns what
      * the keys should show crumbling instead: nothing when it went at the text, or all of it
      * when the app does not say where its text is.
      */
-    private fun dustAt(gone: String, rect: android.graphics.RectF?): String {
+    private fun dustAt(gone: String, lines: List<DustOverlay.Line>?): String {
         val parent = container
-        if (gone.isEmpty() || rect == null || parent == null) return gone
+        if (gone.isEmpty() || lines == null || parent == null) return gone
         // If the popup cannot be shown, the dust falls above the keys instead.
-        if (!dust.burst(parent, gone, rect)) return gone
+        if (!dust.burst(parent, lines)) return gone
         return ""
     }
 
@@ -359,8 +359,8 @@ class HarfImeService : InputMethodService() {
                     if (commit && selStart != selEnd) {
                         val hi = maxOf(selStart, selEnd)
                         val text = ic?.getSelectedText(0)?.toString() ?: ""
-                        val rect = if (dustOn()) dust.rectBefore(hi, text) else null
-                        gone = dustAt(text, rect)
+                        val lines = if (dustOn()) dust.linesBefore(hi, text) else null
+                        gone = dustAt(text, lines)
                         ic?.commitText("", 1)
                     } else {
                         ic?.setSelection(swipeAnchor, swipeAnchor)

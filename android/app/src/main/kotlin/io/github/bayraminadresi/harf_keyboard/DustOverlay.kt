@@ -37,67 +37,134 @@ class DustOverlay(private val context: Context) {
     /** The app's latest word on where its text is. */
     private var anchor: CursorAnchorInfo? = null
 
+    /** One line of deleted text and where it sat on screen (top-left, line height). */
+    class Line(val text: String, val x: Float, val top: Float, val h: Float)
+
+    private class Mark(val index: Int, val x: Float, val top: Float, val bottom: Float)
+
     /**
-     * Where the plain cursor last stood (no selection), in screen pixels, and its text index.
-     * While text is selected apps report a single marker, often at the start of the selection,
-     * so the end of what is deleted is taken from where the cursor stood before.
+     * Where the plain cursor last stood (no selection), and where the app put its marker while
+     * text was selected (most put it at the start of the selection). Together they give the
+     * start and the end of what is deleted. [fieldLeft]: the leftmost cursor seen in the field,
+     * where its lines begin.
      */
-    private var caretIndex = -1
-    private var caretX = Float.NaN
-    private var caretTop = Float.NaN
-    private var caretBottom = Float.NaN
+    private var caret: Mark? = null
+    private var selMark: Mark? = null
+    private var fieldLeft = Float.NaN
 
     fun update(info: CursorAnchorInfo?) {
         anchor = info
         if (info == null) {
-            caretIndex = -1
+            caret = null
+            selMark = null
+            fieldLeft = Float.NaN
             return
         }
-        if (info.selectionStart < 0 || info.selectionStart != info.selectionEnd) return
+        if (info.selectionStart < 0) return
         val x = info.insertionMarkerHorizontal
         val top = info.insertionMarkerTop
         val bottom = info.insertionMarkerBottom
         if (x.isNaN() || top.isNaN() || bottom.isNaN() || bottom <= top) return
         val pts = floatArrayOf(x, top, x, bottom)
         info.matrix.mapPoints(pts)
-        caretIndex = info.selectionStart
-        caretX = pts[0]
-        caretTop = pts[1]
-        caretBottom = pts[3]
+        val m = Mark(info.selectionStart, pts[0], pts[1], pts[3])
+        if (info.selectionStart == info.selectionEnd) {
+            caret = m
+            if (fieldLeft.isNaN() || m.x < fieldLeft) fieldLeft = m.x
+        } else {
+            selMark = m
+        }
     }
 
     /**
-     * Screen rectangle of [text], the characters just before text index [cursor], or null when
-     * the app never said where they are (the dust then falls above the keys). Letters before
-     * the cursor do not move when the ones after them go, so a report a frame old still points
-     * the right way.
+     * Where [text], the characters just before text index [cursor], sat on screen, line by
+     * line, or null when the app never said (the dust then falls above the keys). Letters
+     * before the cursor do not move when the ones after them go, so a report a frame old still
+     * points the right way.
      */
-    fun rectBefore(cursor: Int, text: String): RectF? {
-        val count = text.length
+    fun linesBefore(cursor: Int, text: String): List<Line>? {
+        if (text.isBlank()) return null
+        val start = cursor - text.length
+        // Apps that tell where every character is: group them into the lines they were on.
         anchor?.let { info ->
-            var out: RectF? = null
-            for (i in max(0, cursor - count) until cursor) {
-                val b = info.getCharacterBounds(i) ?: continue
+            val out = ArrayList<Line>()
+            val sb = StringBuilder()
+            var box: RectF? = null
+            fun flush() {
+                val r = box ?: return
+                if (sb.isNotBlank()) out += Line(sb.toString(), r.left, r.top, r.height())
+                sb.setLength(0)
+                box = null
+            }
+            var known = 0
+            for (i in max(0, start) until cursor) {
+                val ch = text[i - start]
+                val b = info.getCharacterBounds(i)
+                if (ch == '\n' || b == null) {
+                    flush()
+                    continue
+                }
                 val r = RectF(b)
                 info.matrix.mapRect(r)
-                if (r.width() <= 0 || r.height() <= 0) continue
-                if (out == null) out = r else out.union(r)
+                if (r.height() <= 0) continue
+                known++
+                val cur = box
+                if (cur != null && r.top >= cur.bottom - 1) flush()
+                sb.append(ch)
+                box = box?.apply { union(r) } ?: r
             }
-            if (out != null) return out
+            flush()
+            if (known > 0 && out.isNotEmpty()) return out
         }
-        // Most apps only tell where the cursor line is: the letters sat just left of where the
-        // cursor stood before they were selected.
-        if (caretIndex != cursor || caretX.isNaN()) return null
-        val h = caretBottom - caretTop
-        val w = inkPaint(h).measureText(shown(text))
-        // A long selection may have wrapped: keep the letters on screen.
-        val left = (caretX - w).coerceAtLeast(0f)
-        return RectF(left, caretTop, left + w, caretBottom)
+        // Most apps only tell where the cursor is: the text ended where the cursor stood before
+        // it was selected, and began where the selection marker stood.
+        val end = caret?.takeIf { it.index == cursor } ?: return null
+        val begin = selMark?.takeIf { it.index == start && it.top <= end.top }
+        val h = end.bottom - end.top
+        val paint = inkPaint(h)
+        val screen = context.resources.displayMetrics.widthPixels.toFloat()
+        val left = listOf(fieldLeft, begin?.x ?: Float.NaN).filter { !it.isNaN() }.minOrNull() ?: 0f
+        val right = max(left + h * 4, screen - left)
+        // The app's own line breaks are kept; long lines are wrapped about where the app would.
+        val rows = ArrayList<String>()
+        var first = true
+        for (para in text.split('\n')) {
+            var row = StringBuilder()
+            var room = right - (if (first && begin != null) begin.x else left)
+            for (word in Regex("\\S+\\s*|\\s+").findAll(para).map { it.value }) {
+                if (row.isNotEmpty() && paint.measureText(row.toString() + word.trimEnd()) > room) {
+                    rows += row.toString()
+                    row = StringBuilder()
+                    room = right - left
+                }
+                row.append(word)
+            }
+            rows += row.toString()
+            first = false
+        }
+        val n = rows.size
+        val step = if (begin != null && n > 1 && end.top > begin.top) (end.top - begin.top) / (n - 1) else h * 1.2f
+        val out = ArrayList<Line>()
+        for ((i, row) in rows.withIndex()) {
+            if (row.isBlank()) continue
+            val top = end.top - (n - 1 - i) * step
+            if (top + h < 0) continue
+            val w = paint.measureText(row)
+            val x = when {
+                // The first line starts at the selection marker, the next ones at the left of
+                // the field; a lone line with no marker ends at the cursor.
+                i == 0 && begin != null -> begin.x
+                i > 0 -> left
+                else -> max(0f, end.x - w)
+            }
+            out += Line(row, x, top, h)
+        }
+        return out.takeLast(40).ifEmpty { null }
     }
 
     /** Lets [text] crumble from where it was on screen; [parent] is any view of the keyboard window. */
-    fun burst(parent: View, text: String, where: RectF): Boolean {
-        if (parent.windowToken == null || text.isBlank()) {
+    fun burst(parent: View, lines: List<Line>): Boolean {
+        if (parent.windowToken == null || lines.isEmpty()) {
             Log.w(TAG, "no window token")
             return false
         }
@@ -126,14 +193,16 @@ class DustOverlay(private val context: Context) {
             p.update(0, -at[1], w, h)
         }
         if (!p.isShowing) return false
-        v.spawn(text, where, night())
+        v.spawn(lines, night())
         return true
     }
 
     /** The field is gone: forget its position and take the dust away. */
     fun hide() {
         view?.clear()
-        caretIndex = -1
+        caret = null
+        selMark = null
+        fieldLeft = Float.NaN
         anchor = null
         runCatching { popup?.dismiss() }
     }
@@ -159,52 +228,52 @@ class DustOverlay(private val context: Context) {
             Choreographer.getInstance().removeFrameCallback(this)
         }
 
-        fun spawn(raw: String, where: RectF, night: Boolean) {
-            val text = shown(raw)
+        fun spawn(lines: List<Line>, night: Boolean) {
             if (!running) {
                 startNs = System.nanoTime()
                 running = true
                 Choreographer.getInstance().postFrameCallback(this)
             }
             val t0 = now()
-            // The letters drawn the size the app shows them, in a bitmap, then taken apart.
-            val h = where.height()
-            val textPaint = inkPaint(h)
-            val w = max(1f, textPaint.measureText(text))
-            val bw = w.toInt() + 2
-            val bh = h.toInt() + 2
-            if (bw <= 2 || bh <= 2 || bw * bh > 4_000_000) return
-            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ALPHA_8)
-            Canvas(bmp).drawText(text, 1f, 1 + h * 0.78f, textPaint)
-            // Centered on where the text was (a guess at its width can be a little off).
-            val left = where.centerX() - w / 2
-            val top = where.top
             val step = max(1, (size * 1.5f).toInt())
             val ink = if (night) 0xE6E6E6 else 0x2B2B2B
-            val pixels = ArrayList<Long>()
-            var y = 0
-            while (y < bh) {
-                var x = 0
-                while (x < bw) {
-                    if ((bmp.getPixel(x, y) ushr 24) > 110) pixels += (x.toLong() shl 32) or y.toLong()
-                    x += step
+            val screen = context.resources.displayMetrics.widthPixels.toFloat()
+            // Ink pixels of every line, drawn the size the app shows them, where they sat.
+            val pixels = ArrayList<FloatArray>()
+            for (line in lines) {
+                val h = line.h
+                val paint = inkPaint(h)
+                val text = line.text.trimEnd()
+                val w = max(1f, paint.measureText(text))
+                val bw = w.toInt() + 2
+                val bh = h.toInt() + 2
+                if (bw <= 2 || bh <= 2 || bw * bh > 4_000_000) continue
+                val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ALPHA_8)
+                Canvas(bmp).drawText(text, 1f, 1 + h * 0.78f, paint)
+                var y = 0
+                while (y < bh) {
+                    var x = 0
+                    while (x < bw) {
+                        if ((bmp.getPixel(x, y) ushr 24) > 110) pixels += floatArrayOf(line.x + x, line.top + y)
+                        x += step
+                    }
+                    y += step
                 }
-                y += step
+                bmp.recycle()
             }
-            bmp.recycle()
             val room = MAX - grains.size
             if (room <= 0 || pixels.isEmpty()) return
             val keep = min(1f, room.toFloat() / pixels.size)
             val d = context.resources.displayMetrics.density
             for (p in pixels) {
                 if (keep < 1 && Random.nextFloat() > keep) continue
-                val px = (p ushr 32).toFloat()
-                val py = (p and 0xffffffffL).toFloat()
-                val delay = t0 + 0.03f + (px / bw) * 0.22f + Random.nextFloat() * 0.12f
+                // The text is already gone from the app: grains start blowing away at once,
+                // swept from left to right so the letters crumble rather than reappear.
+                val delay = t0 + (p[0] / screen) * 0.14f + Random.nextFloat() * 0.05f
                 val angle = (-Math.PI / 6 + (Random.nextDouble() - 0.5) * 0.9).toFloat()
                 val speed = (40 + Random.nextFloat() * 90) * d
                 val shade = (0.75f + Random.nextFloat() * 0.25f)
-                grains += Grain(left + px, top + py, cos(angle) * speed, sin(angle) * speed, delay,
+                grains += Grain(p[0], p[1], cos(angle) * speed, sin(angle) * speed, delay,
                     0.55f + Random.nextFloat() * 0.5f, ink or ((shade * 255).toInt() shl 24))
             }
             invalidate()
@@ -249,11 +318,8 @@ class DustOverlay(private val context: Context) {
     }
 
     private companion object {
-        const val MAX = 3000
+        const val MAX = 6000
         const val TAG = "QuietKeysDust"
-
-        /** What is drawn of deleted [raw] text: one line, its last 40 characters. */
-        fun shown(raw: String) = raw.replace(Regex("\\s+"), " ").let { if (it.length > 40) it.takeLast(40) else it }
 
         /** Letters about the size the app shows them on a line [h] pixels tall. */
         fun inkPaint(h: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
