@@ -12,6 +12,7 @@ import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.util.Log
 import android.view.inputmethod.CursorAnchorInfo
 import android.widget.PopupWindow
 import kotlin.math.cos
@@ -36,34 +37,43 @@ class DustOverlay(private val context: Context) {
     /** The app's latest word on where its text is. */
     private var anchor: CursorAnchorInfo? = null
 
-    /** The last cursor line the app reported, in screen pixels (NaN when none yet). */
-    private var markerX = Float.NaN
-    private var markerTop = Float.NaN
-    private var markerBottom = Float.NaN
+    /**
+     * Where the plain cursor last stood (no selection), in screen pixels, and its text index.
+     * While text is selected apps report a single marker, often at the start of the selection,
+     * so the end of what is deleted is taken from where the cursor stood before.
+     */
+    private var caretIndex = -1
+    private var caretX = Float.NaN
+    private var caretTop = Float.NaN
+    private var caretBottom = Float.NaN
 
     fun update(info: CursorAnchorInfo?) {
         anchor = info
         if (info == null) {
-            markerX = Float.NaN
+            caretIndex = -1
             return
         }
+        if (info.selectionStart < 0 || info.selectionStart != info.selectionEnd) return
         val x = info.insertionMarkerHorizontal
         val top = info.insertionMarkerTop
         val bottom = info.insertionMarkerBottom
         if (x.isNaN() || top.isNaN() || bottom.isNaN() || bottom <= top) return
         val pts = floatArrayOf(x, top, x, bottom)
         info.matrix.mapPoints(pts)
-        markerX = pts[0]
-        markerTop = pts[1]
-        markerBottom = pts[3]
+        caretIndex = info.selectionStart
+        caretX = pts[0]
+        caretTop = pts[1]
+        caretBottom = pts[3]
     }
 
     /**
-     * Screen rectangle of the [count] characters just before text index [cursor], or null when
-     * the app never said where its text is. Letters before the cursor do not move when the
-     * ones after them go, so a report a frame old still points the right way.
+     * Screen rectangle of [text], the characters just before text index [cursor], or null when
+     * the app never said where they are (the dust then falls above the keys). Letters before
+     * the cursor do not move when the ones after them go, so a report a frame old still points
+     * the right way.
      */
-    fun rectBefore(cursor: Int, count: Int): RectF? {
+    fun rectBefore(cursor: Int, text: String): RectF? {
+        val count = text.length
         anchor?.let { info ->
             var out: RectF? = null
             for (i in max(0, cursor - count) until cursor) {
@@ -75,16 +85,22 @@ class DustOverlay(private val context: Context) {
             }
             if (out != null) return out
         }
-        // Most apps only tell where the cursor line is: the letters sat just left of it.
-        if (markerX.isNaN()) return null
-        val h = markerBottom - markerTop
-        val w = h * 0.5f * min(count, 40)
-        return RectF(markerX - w, markerTop, markerX, markerBottom)
+        // Most apps only tell where the cursor line is: the letters sat just left of where the
+        // cursor stood before they were selected.
+        if (caretIndex != cursor || caretX.isNaN()) return null
+        val h = caretBottom - caretTop
+        val w = inkPaint(h).measureText(shown(text))
+        // A long selection may have wrapped: keep the letters on screen.
+        val left = (caretX - w).coerceAtLeast(0f)
+        return RectF(left, caretTop, left + w, caretBottom)
     }
 
     /** Lets [text] crumble from where it was on screen; [parent] is any view of the keyboard window. */
-    fun burst(parent: View, text: String, where: RectF) {
-        if (parent.windowToken == null || text.isBlank()) return
+    fun burst(parent: View, text: String, where: RectF): Boolean {
+        if (parent.windowToken == null || text.isBlank()) {
+            Log.w(TAG, "no window token")
+            return false
+        }
         val v = view ?: DustView(context).also { view = it }
         val p = popup ?: PopupWindow(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
             isTouchable = false
@@ -95,18 +111,29 @@ class DustOverlay(private val context: Context) {
             popup = this
         }
         val dm = context.resources.displayMetrics
+        // The popup is placed from the top of the keyboard window, not of the screen: move it up
+        // by as much so it covers the app's text.
+        val at = IntArray(2)
+        parent.rootView.getLocationOnScreen(at)
+        val w = dm.widthPixels
+        val h = at[1] + parent.rootView.height
         if (!p.isShowing) {
-            p.width = dm.widthPixels
-            p.height = dm.heightPixels + 400
-            runCatching { p.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, 0) }
+            p.width = w
+            p.height = h
+            runCatching { p.showAtLocation(parent, Gravity.TOP or Gravity.START, 0, -at[1]) }
+                .onFailure { Log.w(TAG, "popup failed", it) }
+        } else {
+            p.update(0, -at[1], w, h)
         }
+        if (!p.isShowing) return false
         v.spawn(text, where, night())
+        return true
     }
 
     /** The field is gone: forget its position and take the dust away. */
     fun hide() {
         view?.clear()
-        markerX = Float.NaN
+        caretIndex = -1
         anchor = null
         runCatching { popup?.dismiss() }
     }
@@ -133,7 +160,7 @@ class DustOverlay(private val context: Context) {
         }
 
         fun spawn(raw: String, where: RectF, night: Boolean) {
-            val text = raw.replace(Regex("\\s+"), " ").let { if (it.length > 40) it.takeLast(40) else it }
+            val text = shown(raw)
             if (!running) {
                 startNs = System.nanoTime()
                 running = true
@@ -142,10 +169,7 @@ class DustOverlay(private val context: Context) {
             val t0 = now()
             // The letters drawn the size the app shows them, in a bitmap, then taken apart.
             val h = where.height()
-            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = h * 0.72f
-                color = Color.WHITE
-            }
+            val textPaint = inkPaint(h)
             val w = max(1f, textPaint.measureText(text))
             val bw = w.toInt() + 2
             val bh = h.toInt() + 2
@@ -226,5 +250,15 @@ class DustOverlay(private val context: Context) {
 
     private companion object {
         const val MAX = 3000
+        const val TAG = "QuietKeysDust"
+
+        /** What is drawn of deleted [raw] text: one line, its last 40 characters. */
+        fun shown(raw: String) = raw.replace(Regex("\\s+"), " ").let { if (it.length > 40) it.takeLast(40) else it }
+
+        /** Letters about the size the app shows them on a line [h] pixels tall. */
+        fun inkPaint(h: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = h * 0.72f
+            color = Color.WHITE
+        }
     }
 }

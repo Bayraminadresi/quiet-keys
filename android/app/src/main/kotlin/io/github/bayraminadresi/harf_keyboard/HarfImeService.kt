@@ -178,7 +178,8 @@ class HarfImeService : InputMethodService() {
     private fun dustAt(gone: String, rect: android.graphics.RectF?): String {
         val parent = container
         if (gone.isEmpty() || rect == null || parent == null) return gone
-        dust.burst(parent, gone, rect)
+        // If the popup cannot be shown, the dust falls above the keys instead.
+        if (!dust.burst(parent, gone, rect)) return gone
         return ""
     }
 
@@ -303,10 +304,10 @@ class HarfImeService : InputMethodService() {
                 var gone = ""
                 if (swipeAnchor >= 0) {
                     if (commit && selStart != selEnd) {
-                        val lo = minOf(selStart, selEnd)
                         val hi = maxOf(selStart, selEnd)
-                        val rect = if (dustOn()) dust.rectBefore(hi, hi - lo) else null
-                        gone = dustAt(ic?.getSelectedText(0)?.toString() ?: "", rect)
+                        val text = ic?.getSelectedText(0)?.toString() ?: ""
+                        val rect = if (dustOn()) dust.rectBefore(hi, text) else null
+                        gone = dustAt(text, rect)
                         ic?.commitText("", 1)
                     } else {
                         ic?.setSelection(swipeAnchor, swipeAnchor)
