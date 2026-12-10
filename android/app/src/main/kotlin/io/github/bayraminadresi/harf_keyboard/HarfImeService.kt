@@ -72,6 +72,18 @@ class HarfImeService : InputMethodService() {
     private class Fix(val original: String, val fixed: String, var sep: String = "")
     private var lastFix: Fix? = null
 
+    /**
+     * The word last changed by hand, not learned yet. [corrected]: an existing word that was
+     * fixed (after voice typing, say), not a new one that may still be half typed.
+     */
+    private class Edited(val word: WordContext, val start: Int, val corrected: Boolean) {
+        val end get() = start + word.prefix.length
+    }
+    private var edited: Edited? = null
+
+    /** Letters just typed (> 0) or something just erased (-1); 0 when the cursor only moved. */
+    private var edit = 0
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         // Turning clipboard history off forgets what it kept.
         if (key == "clipHistory" && !p.getBoolean("clipHistory", true)) ClipStore.clearAll(this)
@@ -156,7 +168,13 @@ class HarfImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         selStart = info.initialSelStart.coerceAtLeast(0)
         selEnd = info.initialSelEnd.coerceAtLeast(0)
-        if (restarting) learnPendingIfCleared() else pending = null
+        if (restarting) {
+            learnPendingIfCleared()
+        } else {
+            pending = null
+            edited = null
+            edit = 0
+        }
         autoSpaceAt = -1
         lastFix = null
         engine.lifecycleChannel.appIsResumed()
@@ -178,6 +196,7 @@ class HarfImeService : InputMethodService() {
         super.onFinishInputView(finishingInput)
         voice.cancel()
         dust.hide()
+        edited?.let { leaveEdited(it) }
         WordStore.save(this)
         channel.invokeMethod("finish", null)
         engine.lifecycleChannel.appIsInactive()
@@ -238,6 +257,7 @@ class HarfImeService : InputMethodService() {
         selEnd = newSelEnd
         if (newSelStart != autoSpaceAt) autoSpaceAt = -1
         if (newSelStart == 0 && newSelEnd == 0) learnPendingIfCleared()
+        followEdited()
         channel.invokeMethod("caps", capsMode())
         pushSuggestions()
     }
@@ -247,6 +267,15 @@ class HarfImeService : InputMethodService() {
         if (method in TYPING && freshClip != null) {
             freshClip = null
             pushClip()
+        }
+        when (method) {
+            "commit" -> {
+                val text = args as String
+                if (text.isNotEmpty() && text.all { it.isLetter() || it == '\'' || it == '’' }) edit = maxOf(edit, 0) + text.length
+                else forgetEdited()
+            }
+            "delete" -> if (selStart > 0 || selStart != selEnd) edit = -1
+            "pick", "pasteClip", "doubleSpace", "swipeDeleteEnd", "undo", "redo" -> forgetEdited()
         }
         when (method) {
             "pasteClip" -> {
@@ -537,12 +566,64 @@ class HarfImeService : InputMethodService() {
 
     /** The field was emptied (the app sent the message): learn the last word, which had no space after it. */
     private fun learnPendingIfCleared() {
-        val p = pending ?: return
+        val p = pending ?: edited?.word ?: return
         pending = null
         if (!learnField || !suggestionsOn()) return
         val ic = currentInputConnection ?: return
         if (!ic.getTextBeforeCursor(1, 0).isNullOrEmpty() || !ic.getTextAfterCursor(1, 0).isNullOrEmpty()) return
+        // Emptied by erasing it here rather than by sending it.
+        if (edit == -1) return
+        forgetEdited()
         WordStore.learn(this, p.prev, p.prefix, p.sentenceStart)
+    }
+
+    private fun forgetEdited() {
+        edited = null
+        edit = 0
+    }
+
+    /**
+     * Keeps up with the word being changed by hand. Fixing a word in the middle of a text ends
+     * with the cursor moving on, not with a space, so that is when the word is learned.
+     */
+    private fun followEdited() {
+        val last = edited
+        val how = edit
+        edit = 0
+        if (how == 0) {
+            if (last != null && (selStart < last.start || selEnd > last.end)) leaveEdited(last)
+            return
+        }
+        edited = null
+        if (!learnField || !suggestionsOn() || selStart != selEnd) return
+        val ic = currentInputConnection ?: return
+        val c = wordContext(ic.getTextBeforeCursor(80, 0)?.toString() ?: return)
+        val tail = wordAfter(ic)
+        val more = !ic.getTextAfterCursor(tail.length + 1, 0)?.toString().isNullOrBlank()
+        // Erasing at the end of the text: what is left is not a word meant yet.
+        if (how < 0 && !more) return
+        val word = c.prefix + tail
+        // Kept from the first letter on (too short to learn yet), to know the word began here.
+        if (word.isEmpty()) return
+        val start = selStart - c.prefix.length
+        // Letters that were there before the ones just typed: an existing word is being fixed.
+        val corrected = more || last?.takeIf { it.start == start }?.corrected ?: (c.prefix.length > how)
+        edited = Edited(WordContext(word, c.prev, c.sentenceStart), start, corrected)
+    }
+
+    /** The cursor left the changed word: learns it if it was fixed and is still there as it was. */
+    private fun leaveEdited(e: Edited) {
+        forgetEdited()
+        if (!e.corrected || !suggestionsOn()) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(1000, 0)?.toString() ?: return
+        val text = before + (ic.getSelectedText(0) ?: "") + (ic.getTextAfterCursor(1000, 0) ?: "")
+        val at = e.start - (minOf(selStart, selEnd) - before.length)
+        val word = e.word.prefix
+        val there = at >= 0 && text.startsWith(word, at) &&
+            text.getOrNull(at - 1)?.isLetter() != true && text.getOrNull(at + word.length)?.isLetter() != true
+        // An empty text: the message was sent.
+        if (there || text.isEmpty()) WordStore.learn(this, e.word.prev, word, e.word.sentenceStart)
     }
 
     /** An emoji from the strip goes after the word being typed, which is learned first. */
