@@ -4,8 +4,10 @@ import 'package:harf_keyboard/keyboard/voice_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  for (final phase in VoicePhase.values) {
-    testWidgets('voice panel: ${phase.name}', (tester) async {
+  for (final (phase, h) in [
+    for (final p in VoicePhase.values) ...[(p, 260.0), (p, 200.0)], // 200: phone lying sideways
+  ]) {
+    testWidgets('voice panel: ${phase.name}, $h high', (tester) async {
       final st = VoiceState(phase, message: 'Mesaj')
         ..finalText = 'Merhaba nasılsın'
         ..partial = 'bugün';
@@ -19,7 +21,7 @@ void main() {
         child: Center(
           child: SizedBox(
             width: 400,
-            height: 260,
+            height: h,
             child: VoicePanel(
               state: st,
               colors: KeyboardColors.dark,

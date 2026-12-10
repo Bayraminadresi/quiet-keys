@@ -4,6 +4,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.speech.SpeechRecognizer
@@ -46,6 +47,9 @@ class HarfImeService : InputMethodService() {
 
     /** Autocorrection allowed: not in fields that asked for no suggestions. */
     private var autoFixField = false
+
+    /** An address bar: words are suggested (people search there), but never inside an address. */
+    private var urlField = false
 
     /**
      * Text copied since the keyboard last typed anything, offered in the strip for one tap;
@@ -265,13 +269,14 @@ class HarfImeService : InputMethodService() {
                 val fix = if (separator) autocorrect() else null
                 if (separator) learnTypedWord()
                 lastFix = null
-                if (text.length == 1 && text[0] in PUNCTUATION && autoSpaceAt == selStart && autoSpaceAt > 0 &&
+                if (text.length == 1 && (text[0] in PUNCTUATION || urlField && text == "/") && autoSpaceAt == selStart && autoSpaceAt > 0 &&
                     ic?.getTextBeforeCursor(1, 0)?.toString() == " "
                 ) {
                     // "word␣" from a suggestion, then "." → "word.␣"
                     ic!!.beginBatchEdit()
                     ic!!.deleteSurroundingText(1, 0)
-                    ic!!.commitText("$text ", 1)
+                    // In an address bar no space follows: "duckduckgo.com".
+                    ic!!.commitText(if (urlField) text else "$text ", 1)
                     ic!!.endBatchEdit()
                 } else {
                     ic?.commitText(text, 1)
@@ -440,6 +445,10 @@ class HarfImeService : InputMethodService() {
         return WordContext(prefix, prev, sentenceStart)
     }
 
+    /** Typing an address rather than words to search for: "duckduckgo.co", "site.com/ab". */
+    private fun inAddress(ic: InputConnection): Boolean = urlField &&
+        (ic.getTextBeforeCursor(80, 0)?.toString() ?: "").takeLastWhile { !it.isWhitespace() }.any { it in "./:@?&=#" }
+
     private fun suggestionsOn() = prefs.getBoolean("suggest", true)
 
     /** Called before a space, punctuation or Enter: learns the word just finished. */
@@ -555,7 +564,7 @@ class HarfImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         var words = emptyList<String>()
         var fix = false
-        if (selStart == selEnd) {
+        if (selStart == selEnd && !inAddress(ic)) {
             // With the cursor inside or at the start of a word (going back to fix it), suggest
             // for the whole word.
             val tail = wordAfter(ic)
@@ -794,12 +803,16 @@ class HarfImeService : InputMethodService() {
         // Some note apps (Google Keep) ask for no suggestions in the body of a note, and only after
         // the cursor is moved; like other keyboards, a multi-line text still gets the strip, but
         // nothing in such a field is ever changed without a tap.
-        suggestField = kind == "text" && cls == InputType.TYPE_CLASS_TEXT && !password && (!noSuggestions || multiLine)
-        autoFixField = suggestField && !noSuggestions
-        learnField = suggestField && !privateField
+        // Browsers do the same in the address bar and in search boxes of pages (DuckDuckGo). One
+        // line that asked for none may hold a user name or a code: nothing is learned from it.
+        urlField = kind == "url"
+        suggestField = (kind == "text" || urlField) && cls == InputType.TYPE_CLASS_TEXT && !password
+        autoFixField = kind == "text" && suggestField && !noSuggestions
+        learnField = kind == "text" && suggestField && (!noSuggestions || multiLine) && !privateField
         return mapOf(
             "kind" to kind,
             "suggest" to suggestField,
+            "screen" to screen(),
             "multiLine" to multiLine,
             "voiceReady" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && VoiceInput.hasPermission(this) &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(this)),
@@ -809,6 +822,15 @@ class HarfImeService : InputMethodService() {
             "canSwitch" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || shouldOfferSwitchingToNextInputMethod()),
             "prefs" to KeyboardPrefs.toMap(this, prefs),
         )
+    }
+
+    /** The screen's height in dp when it lies sideways (the keyboard must leave room for the app), else 0. */
+    private fun screen(config: Configuration = resources.configuration): Int =
+        if (config.orientation == Configuration.ORIENTATION_LANDSCAPE) config.screenHeightDp else 0
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        channel.invokeMethod("screen", screen(newConfig))
+        super.onConfigurationChanged(newConfig)
     }
 
     private fun feedback(kind: String) {
@@ -843,6 +865,10 @@ class FixedHeightFrame(context: Context) : FrameLayout(context) {
     var heightPx = 0
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY))
+        // Just after the screen is turned sideways this may still be the upright height: never
+        // let it cover the app.
+        val dm = resources.displayMetrics
+        val h = if (dm.widthPixels > dm.heightPixels) minOf(heightPx, (dm.heightPixels * 0.65f).toInt()) else heightPx
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }
 }

@@ -15,6 +15,9 @@ class KeyView extends StatelessWidget {
   final bool pressed;
   final bool small;
   final bool blank;
+
+  /// Low keys (a phone lying sideways): thinner gaps and smaller letters, so none is cut off.
+  final bool compact;
   final KeyStyle style;
   final KeyboardColors colors;
 
@@ -29,6 +32,7 @@ class KeyView extends StatelessWidget {
     this.hint,
     this.hintIcon,
     this.blank = false,
+    this.compact = false,
   });
 
   @override
@@ -44,7 +48,7 @@ class KeyView extends StatelessWidget {
         : (pressed ? Color.lerp(bg, colors.pressedTint, 0.35)! : bg);
     final long = (label?.length ?? 0) > 2;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: 2, vertical: compact ? 2.5 : 4),
       child: AnimatedContainer(
         duration: pressed ? const Duration(milliseconds: 40) : _fade,
         curve: Curves.easeOut,
@@ -62,7 +66,7 @@ class KeyView extends StatelessWidget {
             children: [
               Center(
                 child: icon != null
-                    ? Icon(icon, size: 23, color: fg)
+                    ? Icon(icon, size: compact ? 20 : 23, color: fg)
                     : Text(
                         label ?? '',
                         maxLines: 1,
@@ -71,7 +75,7 @@ class KeyView extends StatelessWidget {
                           color: style == KeyStyle.normal && long
                               ? colors.subtle
                               : fg,
-                          fontSize: small || long ? 15 : 26,
+                          fontSize: small || long ? 15 : (compact ? 21 : 26),
                           height: 1,
                         ),
                       ),

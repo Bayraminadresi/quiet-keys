@@ -1663,3 +1663,8 @@ British
 Europe
 Ankara
 Turkey
+calculus
+assist
+neural
+networks
+scan

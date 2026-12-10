@@ -94,6 +94,15 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   /// Text just copied, offered in the strip until something is typed (dots for a password).
   String? _clipOffer;
+
+  /// Screen height (dp) when the phone lies sideways, else 0. See [_compact].
+  double _screenH = 0;
+
+  /// On a phone lying sideways the keyboard takes about half of the low screen, so that the app
+  /// stays visible: shorter keys, and no number row (digits: hold the top letter row).
+  bool get _compact => _screenH > 0 && _screenH < 600;
+
+  bool get _numberRow => _prefs.numberRow && !_compact;
   static const _stripH = 42.0;
 
   /// Trackpad mode (hold space): labels fade out and the whole keyboard moves the cursor.
@@ -130,6 +139,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _canSwitch = m['canSwitch'] as bool;
           _multiLine = m['multiLine'] as bool;
           _voiceReady = m['voiceReady'] as bool;
+          _screenH = (m['screen'] as num? ?? 0).toDouble();
           _suggestions = const [];
           _page = _Page.letters;
           _lastWasSpace = false;
@@ -146,6 +156,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
         }
       case 'prefs':
         _applyPrefs(Prefs.fromDynamic(call.arguments));
+      case 'screen':
+        setState(() => _screenH = (call.arguments as num).toDouble());
       case 'clip':
         final text = call.arguments as String?;
         if (text != _clipOffer) setState(() => _clipOffer = text);
@@ -221,7 +233,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final rows = <List<KeyDef>>[];
     switch (_page) {
       case _Page.letters || _Page.emoji || _Page.clips:
-        if (_prefs.numberRow) {
+        if (_numberRow) {
           // Digits stretch to the width of the widest letter row: no gaps at the sides.
           final w =
               _kl.letterRows.map(_units).reduce(math.max) / numberRow.length;
@@ -888,8 +900,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
     // Symbol pages have fewer rows than the letters (with the number row on): they take the
     // same total height with slightly taller keys, so the keyboard never changes size.
     final letterRowCount =
-        _kl.letterRows.length + (_prefs.numberRow ? 1 : 0) + 1; // + bottom row
-    final keyH = _kind == 'text' && rows.length < letterRowCount
+        _kl.letterRows.length + (_numberRow ? 1 : 0) + 1; // + bottom row
+    var keyH = _kind == 'text' && rows.length < letterRowCount
         ? _prefs.keyHeightDp * letterRowCount / rows.length
         : _prefs.keyHeightDp;
     // The keyboard window reaches under the navigation bar; keep the keys above it.
@@ -900,8 +912,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
     // without suggestions its word slots are simply empty.
     final strip =
         !_password && (_kind == 'text' || _kind == 'email' || _kind == 'url')
-        ? _stripH
+        ? (_compact ? 36.0 : _stripH)
         : 0.0;
+    if (_compact) {
+      final room = _screenH * 0.6 - strip - topPad - bottomPad;
+      keyH = math.min(keyH, math.max(30.0, room / rows.length));
+    }
     final keysHeight = rows.length * keyH + topPad + bottomPad;
     final height = keysHeight + strip;
     if (height != _sentHeight) {
@@ -1039,12 +1055,13 @@ class _KeyboardAppState extends State<KeyboardApp> {
           for (final t in _touches.values)
             if (!t.trackpadTap) t.key.rect,
         };
-        final hintDigits = _page == _Page.letters && !_prefs.numberRow;
+        final hintDigits = _page == _Page.letters && !_numberRow;
         final children = <Widget>[
           for (final k in _keys)
             Positioned.fromRect(
               rect: k.rect,
               child: KeyView(
+                    compact: _compact,
                 label: _keyLabel(k.def),
                 icon: _keyIcon(k.def),
                 hint:
