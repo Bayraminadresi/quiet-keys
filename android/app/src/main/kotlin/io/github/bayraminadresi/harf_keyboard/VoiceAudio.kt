@@ -82,26 +82,24 @@ class VoiceMeter {
     /** How much of the sound so far stood out from the background, in 20 ms frames. */
     @Volatile var speechFrames = 0
         private set
-    /** Frames of exact silence in a row: a microphone that another app or the system keeps from us. */
-    @Volatile var deadFrames = 0
-        private set
     private var frames = 0
 
     fun add(frame: ShortArray, n: Int) {
         if (n <= 0) return
         val db = dbOf(frame, n)
-        deadFrames = if (db <= -119) deadFrames + 1 else 0
-        if (db <= -119) return
+        if (db <= SILENT) return // no sound at all: the microphone is not giving any yet
         // The background: down to a quieter frame at once, up only slowly (about 3 dB a second).
         floor = if (frames++ == 0) db else if (db < floor) floor + (db - floor) * 0.3 else min(floor + 0.06, db)
+        // A soft voice, or one in noise, stands out only a little.
+        if (db > floor + 5) speechFrames++
         if (db > floor + 8) {
-            speechFrames++
             speech += (db - speech) * if (db > speech) 0.25 else 0.06
         }
     }
 
     companion object {
         const val DEFAULT_SPEECH = -38.0
+        const val SILENT = -119.0
 
         fun dbOf(frame: ShortArray, n: Int): Double {
             var sum = 0.0

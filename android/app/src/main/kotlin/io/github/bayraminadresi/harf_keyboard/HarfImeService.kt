@@ -186,7 +186,8 @@ class HarfImeService : InputMethodService() {
                 )
             }
         }
-        channel.invokeMethod("start", editorMap(info))
+        // An app that only refreshes its box (browsers do, while words come in) does not end the dictation.
+        channel.invokeMethod("start", editorMap(info) + ("keepVoice" to (restarting && voice.active)))
         pushClip()
         pushSuggestions()
     }

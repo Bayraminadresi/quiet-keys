@@ -126,8 +126,15 @@ object TextTools {
         if (!text.endsWith('.') || text.endsWith("..")) return text
         val body = text.dropLast(1)
         // Inside the text a sentence ends with a mark and a space (not "9.30"), or with a new line.
-        return if (Regex("[.!?…]\\s|\n").containsMatchIn(body)) text else body.trimEnd()
+        // and not "Dr. Ahmet" or "3. kat".
+        val several = Regex("(\\S*)([.!?…])\\s").findAll(body).any { m ->
+            val word = m.groupValues[1].lowercase(TR)
+            m.groupValues[2] != "." || !(word.isNotEmpty() && word.all { it.isDigit() } || word in SHORT_FORMS)
+        }
+        return if (several || '\n' in body) text else body.trimEnd()
     }
+
+    private val SHORT_FORMS = setOf("dr", "prof", "doç", "av", "sn", "öğr", "yrd", "cad", "sok", "mah", "no", "tel", "mr", "mrs", "ms", "st")
 
     /**
      * Turns spoken punctuation into marks: "merhaba virgül nasılsın soru işareti" →

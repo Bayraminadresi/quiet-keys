@@ -229,7 +229,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
             val quiet = SystemClock.elapsedRealtime() - lastSign
             // Ever more patiently until it understands something: the sound may not be speech.
             val patience = (if (ready) 2500L else 1500L) shl minOf(nudges, 4)
-            if (quiet > patience && (!ready || spoken > 40)) {
+            if (quiet > patience && (!ready || spoken > 40 || quiet > patience * 3)) {
                 Log.i(TAG, "recognizer silent for $quiet ms (ready=$ready), starting over")
                 nudges++
                 hang = false
@@ -281,11 +281,19 @@ class VoiceInput(private val context: Context, private val events: Events) {
                     // the phone picks the near voice out with its other microphones.
                     if (record(MediaRecorder.AudioSource.VOICE_RECOGNITION, true)) record(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 } catch (e: MicError) {
-                    // Taken by another app for a moment, or kept silent: once more, another way.
+                    // Taken by another app for a moment, or kept silent: again, also another way.
                     Log.w(TAG, "microphone: ${e.message}")
-                    if (!alive) return
-                    sleep(300)
-                    record(MediaRecorder.AudioSource.MIC)
+                    for (source in listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)) {
+                        if (!alive) return
+                        sleep(300)
+                        try {
+                            record(source)
+                            return
+                        } catch (e: MicError) {
+                            Log.w(TAG, "microphone: ${e.message}")
+                        }
+                    }
+                    throw e
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "recording ended: ${e.message}")
@@ -310,13 +318,16 @@ class VoiceInput(private val context: Context, private val events: Events) {
                 record.startRecording()
                 if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicError("microphone busy")
                 var count = 0
+                var dead = 0
                 while (alive) {
                     val n = record.read(frame, 0, frame.size)
                     // A negative count is an error (microphone taken away): stop, do not spin.
                     if (n < 0) throw MicError("read error $n")
                     if (n == 0) continue
                     heard(frame, n, ++count)
-                    if (take.meter.deadFrames > 75) throw MicError("only silence")
+                    // Exact silence for a second and a half: another app or the system keeps the sound from us.
+                    dead = if (VoiceMeter.dbOf(frame, n) <= VoiceMeter.SILENT) dead + 1 else 0
+                    if (dead > 75) throw MicError("only silence")
                     // Decided in the first half second; changing it later would cut into words.
                     if (leaveNoise && count == 25 && take.meter.noisy) {
                         Log.i(TAG, "noisy place (${take.meter.floor.toInt()} dBFS)")
@@ -442,7 +453,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         private fun live() = g == gen && running && !hang
 
         override fun onReadyForSpeech(params: Bundle?) {
-            if (!live()) return
+            if (g != gen || !running) return
             Log.i(TAG, "ready after ${SystemClock.elapsedRealtime() - lastSign} ms")
             ready = true
             busySince = 0

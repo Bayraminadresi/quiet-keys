@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harf_keyboard/keyboard/keyboard_app.dart';
+import 'package:harf_keyboard/keyboard/voice_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _out = String.fromEnvironment('LANDSCAPE_OUT');
@@ -62,6 +63,14 @@ void main() {
         if (kind == 'text' || kind == 'url') {
           expect(find.byIcon(Icons.mic_none), findsOneWidget);
           expect(find.text('/'), findsNothing);
+          // A box the app refreshes keeps the dictation; a new box ends it.
+          await tester.tap(find.byIcon(Icons.mic_none));
+          await tester.pump(const Duration(milliseconds: 400));
+          await native('start', {...start, 'keepVoice': true});
+          expect(find.byType(VoicePanel), findsOneWidget);
+          await native('start', start);
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.byType(VoicePanel), findsNothing);
         }
         if (kind == 'text') {
           if (_out.isNotEmpty && numberRow) {

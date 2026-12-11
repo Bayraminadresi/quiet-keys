@@ -142,7 +142,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _page = _Page.letters;
           _lastWasSpace = false;
           _shift = _Shift.off;
-          _voice = null;
+          // Otherwise the panel would go while the microphone stays open.
+          if (m['keepVoice'] != true) _voice = null;
           _applyCaps(m['caps'] as int);
         });
       case 'finish':
