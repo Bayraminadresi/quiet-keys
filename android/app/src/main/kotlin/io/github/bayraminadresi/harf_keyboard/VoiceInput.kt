@@ -73,8 +73,10 @@ class VoiceInput(private val context: Context, private val events: Events) {
     /** When the recognizer last showed it is alive, and how much speech there was by then. */
     private var lastSign = 0L
     private var speechAtSign = 0
-    /** The silent recognizer was already replaced once. */
-    private var nudged = false
+    /** How often a silent recognizer was replaced since something was last understood. */
+    private var nudges = 0
+    /** The current recognizer said it is listening. */
+    private var ready = false
     /** Bumped for every new recognizer and on cancel: callbacks from an older one are ignored. */
     private var gen = 0
     /** When the recognizer was restarted lately, to stop a restart loop that hears nothing. */
@@ -103,7 +105,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         failures = 0
         busySince = 0
         triedAgain = false
-        nudged = false
+        nudges = 0
         heardTo = 0
         restarts.clear()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -203,6 +205,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         runCatching { pipeRead?.close() }
         pipeRead = pipe[0]
         sign()
+        ready = false
         recognizer().startListening(intent)
         feeder = Feeder(take, heardTo, ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])).apply { start() }
         if (stopping) endSoon()
@@ -215,22 +218,25 @@ class VoiceInput(private val context: Context, private val events: Events) {
     }
 
     /**
-     * Once a second: a recognizer that says nothing although somebody has been talking for a
-     * while has lost its way (its service died without a word); a new one takes over.
+     * A recognizer that does not get ready, or says nothing although somebody is talking, has
+     * lost its way (its service died without a word). What people do then is close voice typing
+     * and open it again; this does it for them, and the new recognizer gets what was said so far.
      */
     private fun watch() {
         main.postDelayed({
             if (!running || !streaming) return@postDelayed
             val spoken = (take?.meter?.speechFrames ?: 0) - speechAtSign
             val quiet = SystemClock.elapsedRealtime() - lastSign
-            // Once only until it understands something: the sound may just not be speech.
-            if (!stopping && !nudged && spoken > 100 && quiet > 5000) {
-                Log.i(TAG, "recognizer silent for $quiet ms, starting over")
-                nudged = true
+            // Ever more patiently until it understands something: the sound may not be speech.
+            val patience = (if (ready) 2500L else 1500L) shl minOf(nudges, 4)
+            if (quiet > patience && (!ready || spoken > 40)) {
+                Log.i(TAG, "recognizer silent for $quiet ms (ready=$ready), starting over")
+                nudges++
+                hang = false
                 restart(fresh = true)
             }
             watch()
-        }, 1000)
+        }, 250)
     }
 
     /** The recognizer broke: a new one gets the audio the old one did not get through. */
@@ -433,10 +439,14 @@ class VoiceInput(private val context: Context, private val events: Events) {
 
     private fun listener(g: Int) = object : RecognitionListener {
         /** False for a recognizer that was replaced or cancelled: its late callbacks do nothing. */
-        private fun live() = g == gen && running
+        private fun live() = g == gen && running && !hang
 
         override fun onReadyForSpeech(params: Bundle?) {
-            if (live()) sign()
+            if (!live()) return
+            Log.i(TAG, "ready after ${SystemClock.elapsedRealtime() - lastSign} ms")
+            ready = true
+            busySince = 0
+            sign()
         }
 
         override fun onBeginningOfSpeech() {}
@@ -528,7 +538,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         restarts.clear()
         failures = 0
         busySince = 0
-        nudged = false
+        nudges = 0
         heardTo = feeder?.pos ?: heardTo
     }
 
@@ -582,6 +592,9 @@ class VoiceInput(private val context: Context, private val events: Events) {
 
         /** Diagnostics: leaves the audio as it is. */
         @Volatile var plain = false
+
+        /** Diagnostics: the first recognizer never answers. */
+        @Volatile var hang = false
 
         fun hasPermission(context: Context) =
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

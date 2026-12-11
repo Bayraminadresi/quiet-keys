@@ -113,6 +113,7 @@ class MainActivity : FlutterActivity() {
         val lang = intent?.getStringExtra("voiceSelfTest") ?: return
         val file = java.io.File(getExternalFilesDir(null), (intent.getStringExtra("file") ?: "voice_test") + ".pcm")
         VoiceInput.plain = intent.getBooleanExtra("plain", false)
+        VoiceInput.hang = intent.getBooleanExtra("hang", false)
         if (!file.exists()) return
         val started = android.os.SystemClock.elapsedRealtime()
         VoiceInput(this, object : VoiceInput.Events {
