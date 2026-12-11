@@ -79,7 +79,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
   bool _password = false;
   bool _canSwitch = true;
   bool _multiLine = false;
-  bool _voiceReady = false;
   bool _lastWasSpace = false;
   double _sentHeight = -1;
 
@@ -138,7 +137,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _password = m['password'] as bool;
           _canSwitch = m['canSwitch'] as bool;
           _multiLine = m['multiLine'] as bool;
-          _voiceReady = m['voiceReady'] as bool;
           _screenH = (m['screen'] as num? ?? 0).toDouble();
           _suggestions = const [];
           _page = _Page.letters;
@@ -254,11 +252,13 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   double _units(List<KeyDef> row) => row.fold(0.0, (a, k) => a + k.width);
 
+  /// Address bars and browsers' search boxes get the same keys as any other text.
+  bool get _plainKeys => _kind == 'text' || _kind == 'url';
+
   List<KeyDef> _bottomRow(List<List<KeyDef>> above) {
     final total = above.map(_units).reduce(math.max);
     final comma = switch (_kind) {
       'email' => const KeyDef('@'),
-      'url' => const KeyDef('/'),
       // Hold the comma key for voice typing.
       _ =>
         _password ? const KeyDef(',') : const KeyDef(',', kind: KeyKind.comma),
@@ -271,7 +271,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       comma,
       // A visible microphone key in ordinary text fields (holding the comma still works too);
       // on the symbol pages the same place opens the emoji.
-      if (_page == _Page.letters && _kind == 'text' && !_password)
+      if (_page == _Page.letters && _plainKeys && !_password)
         const KeyDef.special(KeyKind.voice, width: 1)
       else if (_page != _Page.letters && !_password)
         const KeyDef.special(KeyKind.emoji, width: 1),
@@ -466,18 +466,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
   // ---------------------------------------------------------------- voice
 
   void _startVoice() {
-    if (!_voiceReady) {
-      setState(
-        () => _voice = VoiceState(
-          VoicePhase.setup,
-          message: _t(
-            'Voice typing is not set up yet.\nTap below: Quiet Keys asks for the microphone and gets the speech pack.',
-            'Sesle yazma henüz kurulmadı.\nAşağıya dokun: Quiet Keys mikrofon iznini ister ve ses paketini indirir.',
-          ),
-        ),
-      );
-      return;
-    }
+    // Whether voice typing is set up is checked anew by every start, see _showVoiceError.
     setState(
       () =>
           _voice = VoiceState(VoicePhase.listening)
@@ -901,7 +890,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     // same total height with slightly taller keys, so the keyboard never changes size.
     final letterRowCount =
         _kl.letterRows.length + (_numberRow ? 1 : 0) + 1; // + bottom row
-    var keyH = _kind == 'text' && rows.length < letterRowCount
+    var keyH = _plainKeys && rows.length < letterRowCount
         ? _prefs.keyHeightDp * letterRowCount / rows.length
         : _prefs.keyHeightDp;
     // The keyboard window reaches under the navigation bar; keep the keys above it.
@@ -1300,7 +1289,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   String? _keyLabel(KeyDef k) => switch (k.kind) {
     KeyKind.char || KeyKind.digit || KeyKind.comma => _label(k),
-    KeyKind.space => _page == _Page.letters && _kind == 'text' ? _kl.name : '',
+    KeyKind.space => _page == _Page.letters && _plainKeys ? _kl.name : '',
     KeyKind.symbols || KeyKind.letters || KeyKind.symbols2 => k.text,
     _ => null,
   };

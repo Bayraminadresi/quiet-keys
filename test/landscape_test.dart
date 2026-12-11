@@ -51,13 +51,18 @@ void main() {
         ));
         final start = {
           'kind': kind, 'enter': 'search', 'password': false, 'canSwitch': false, 'multiLine': false,
-          'voiceReady': true, 'caps': 0, 'screen': 411, 'prefs': prefs,
+          'caps': 0, 'screen': 411, 'prefs': prefs,
         };
         await native('start', start);
         expect(height, isNotNull);
         expect(height!, lessThanOrEqualTo(411 * 0.61));
         expect(tester.takeException(), isNull);
 
+        // An address bar has the same keys as any text: the microphone, and a comma, no slash.
+        if (kind == 'text' || kind == 'url') {
+          expect(find.byIcon(Icons.mic_none), findsOneWidget);
+          expect(find.text('/'), findsNothing);
+        }
         if (kind == 'text') {
           if (_out.isNotEmpty && numberRow) {
             final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;

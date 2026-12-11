@@ -49,6 +49,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the real keyboard instead of over it.
+            applicationIdSuffix = ".test"
+        }
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")

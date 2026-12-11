@@ -112,6 +112,23 @@ object TextTools {
         "period" to ".",
     )
 
+    /** Whether the dictated text ends with the spoken words for a full stop. */
+    fun saysFullStop(raw: String, turkish: Boolean): Boolean {
+        val end = raw.trim().trimEnd('.').lowercase(if (turkish) TR else Locale.ENGLISH)
+        return if (turkish) end.endsWith(" nokta") else end.endsWith(" full stop") || end.endsWith(" period")
+    }
+
+    /**
+     * A single dictated sentence goes in without its full stop, as people type short messages;
+     * a question or exclamation mark stays, and so do the full stops of several sentences.
+     */
+    fun voiceSentence(text: String): String {
+        if (!text.endsWith('.') || text.endsWith("..")) return text
+        val body = text.dropLast(1)
+        // Inside the text a sentence ends with a mark and a space (not "9.30"), or with a new line.
+        return if (Regex("[.!?…]\\s|\n").containsMatchIn(body)) text else body.trimEnd()
+    }
+
     /**
      * Turns spoken punctuation into marks: "merhaba virgül nasılsın soru işareti" →
      * "merhaba, nasılsın?". Marks stick to the word before them; a sentence or line that

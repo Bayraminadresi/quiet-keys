@@ -111,7 +111,8 @@ class MainActivity : FlutterActivity() {
         // Only in debug builds: release builds ignore it.
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
         val lang = intent?.getStringExtra("voiceSelfTest") ?: return
-        val file = java.io.File(getExternalFilesDir(null), "voice_test.pcm")
+        val file = java.io.File(getExternalFilesDir(null), (intent.getStringExtra("file") ?: "voice_test") + ".pcm")
+        VoiceInput.plain = intent.getBooleanExtra("plain", false)
         if (!file.exists()) return
         val started = android.os.SystemClock.elapsedRealtime()
         VoiceInput(this, object : VoiceInput.Events {

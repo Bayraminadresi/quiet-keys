@@ -7,7 +7,6 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
-import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -778,6 +777,8 @@ class HarfImeService : InputMethodService() {
     private fun commitVoice(raw: String) {
         val ic = currentInputConnection ?: return
         var text = TextTools.voiceCommands(Blocklist.clean(raw), voiceTurkish()).trim()
+        // A full stop the person spoke out ("nokta") stays.
+        if (!TextTools.saysFullStop(raw, voiceTurkish())) text = TextTools.voiceSentence(text)
         if (text.isEmpty()) return
         val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
         if (capsMode() != 0) {
@@ -895,8 +896,6 @@ class HarfImeService : InputMethodService() {
             "suggest" to suggestField,
             "screen" to screen(),
             "multiLine" to multiLine,
-            "voiceReady" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && VoiceInput.hasPermission(this) &&
-                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)),
             "enter" to enterAction,
             "password" to password,
             "caps" to capsMode(),
