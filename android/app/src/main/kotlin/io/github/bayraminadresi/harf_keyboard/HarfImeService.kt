@@ -121,14 +121,17 @@ class HarfImeService : InputMethodService() {
         KeySounds.load(this)
         voice = VoiceInput(this, object : VoiceInput.Events {
             override fun onLevel(level: Float) = channel.invokeMethod("voiceLevel", level.toDouble())
-            override fun onText(finalText: String, partial: String) =
-                channel.invokeMethod(
-                    "voiceText",
-                    mapOf(
-                        "final" to TextTools.voiceCommands(Blocklist.clean(finalText), voiceTurkish()),
-                        "partial" to TextTools.voiceCommands(Blocklist.clean(partial), voiceTurkish()),
-                    ),
-                )
+            override fun onText(finalText: String, partial: String) {
+                var final = TextTools.voiceCommands(Blocklist.clean(finalText), voiceTurkish())
+                var heard = TextTools.voiceCommands(Blocklist.clean(partial), voiceTurkish())
+                // The preview shows what will be typed: a single sentence without its full stop.
+                val raw = listOf(finalText, partial).filter { it.isNotBlank() }.joinToString(" ")
+                val all = listOf(final, heard).filter { it.isNotBlank() }.joinToString(" ").trim()
+                if (!TextTools.saysFullStop(raw, voiceTurkish()) && TextTools.voiceSentence(all) != all) {
+                    if (heard.isNotBlank()) heard = TextTools.voiceSentence(heard.trimEnd()) else final = TextTools.voiceSentence(final.trimEnd())
+                }
+                channel.invokeMethod("voiceText", mapOf("final" to final, "partial" to heard))
+            }
             override fun onDone(text: String) {
                 commitVoice(text)
                 channel.invokeMethod("voiceDone", mapOf("text" to text, "caps" to capsMode()))
