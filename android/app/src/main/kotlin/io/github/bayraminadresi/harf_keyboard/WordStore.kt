@@ -77,6 +77,7 @@ object WordStore {
     @Synchronized
     fun warm(context: Context) {
         load(context)
+        forgetListed(context)
         for (lang in listOf("tr", "en")) dict(context, lang).rank.keys.forEach { k -> folded.getOrPut(k) { fold(k) } }
         for (k in counts.keys) folded.getOrPut(k) { fold(k) }
         learnedByFold()
@@ -155,6 +156,27 @@ object WordStore {
         unsaved = 0
         generation++
         File(context.filesDir, FILE).delete()
+    }
+
+    /**
+     * Forgets the words in Android/data/<app>/files/forget.txt (one per line), then deletes the
+     * file. Only the app itself and a computer connected with USB debugging can put it there.
+     */
+    private fun forgetListed(context: Context) {
+        val f = File(context.getExternalFilesDir(null) ?: return, "forget.txt")
+        if (!f.exists()) return
+        runCatching {
+            val gone = f.readLines().map { lower(it.trim()) }.filter { it.isNotEmpty() }.toHashSet()
+            counts.keys.removeAll(gone)
+            forms.keys.removeAll(gone)
+            next.keys.removeAll(gone)
+            for (m in next.values) m.keys.removeAll(gone)
+            gone.forEach { folded.remove(it) }
+            learnedFold = null
+            unsaved++
+            save(context)
+        }
+        f.delete()
     }
 
     /** Forgets one word (long press on a suggestion). */
