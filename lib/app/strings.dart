@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.23.4';
+  static const appVersion = '1.23.5';
   static const license = 'MIT';
 
   static String get tagline =>
