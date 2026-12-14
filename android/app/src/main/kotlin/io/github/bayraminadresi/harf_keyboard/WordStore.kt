@@ -3,6 +3,7 @@ package io.github.bayraminadresi.harf_keyboard
 import android.content.Context
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Words learned from what the person types, for the suggestion strip.
@@ -55,9 +56,31 @@ object WordStore {
         return b.toString()
     }
 
+    /** Unmarked spellings already worked out, so typing does not redo them for every word. */
+    private val folded = HashMap<String, String>()
+
     /** [word] (lower case) continues [prefix] (lower case), exactly or ignoring Turkish marks. */
     private fun continues(word: String, prefix: String, foldedPrefix: String): Boolean =
-        word.length > prefix.length && (word.startsWith(prefix) || fold(word).startsWith(foldedPrefix))
+        word.length > prefix.length &&
+            (word.startsWith(prefix) || folded.getOrPut(word) { fold(word) }.startsWith(foldedPrefix))
+
+    /** Writes in the background, one after another, so the keys never wait for the file. */
+    private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "learned-words").apply { isDaemon = true } }
+
+    /** Bumped by [clear], so a write that was already waiting does not bring the words back. */
+    private var generation = 0
+
+    /**
+     * Reads everything typing needs (learned words, both word lists) ahead of time, off the
+     * keys' thread: the first key after the phone starts would otherwise wait for it.
+     */
+    @Synchronized
+    fun warm(context: Context) {
+        load(context)
+        for (lang in listOf("tr", "en")) dict(context, lang).rank.keys.forEach { k -> folded.getOrPut(k) { fold(k) } }
+        for (k in counts.keys) folded.getOrPut(k) { fold(k) }
+        learnedByFold()
+    }
 
     @Synchronized
     fun load(context: Context) {
@@ -77,20 +100,29 @@ object WordStore {
         }
     }
 
+    /** Saves what was learned; the copy is taken now, the file is written in the background. */
     @Synchronized
     fun save(context: Context) {
         if (unsaved == 0) return
         unsaved = 0
-        val tmp = File(context.filesDir, "$FILE.tmp")
-        runCatching {
-            tmp.bufferedWriter().use { w ->
-                for ((k, v) in counts) w.append("w\t").append(k).append('\t').append(v.toString()).append('\n')
-                for ((k, v) in forms) w.append("f\t").append(k).append('\t').append(v).append('\n')
-                for ((a, m) in next) for ((b, v) in m) {
-                    w.append("n\t").append(a).append('\t').append(b).append('\t').append(v.toString()).append('\n')
+        val c = HashMap(counts)
+        val f = HashMap(forms)
+        val n = HashMap<String, Map<String, Int>>(next.size)
+        for ((a, m) in next) n[a] = HashMap(m)
+        val g = generation
+        val dir = context.filesDir
+        writer.execute {
+            val tmp = File(dir, "$FILE.tmp")
+            runCatching {
+                tmp.bufferedWriter().use { w ->
+                    for ((k, v) in c) w.append("w\t").append(k).append('\t').append(v.toString()).append('\n')
+                    for ((k, v) in f) w.append("f\t").append(k).append('\t').append(v).append('\n')
+                    for ((a, m) in n) for ((b, v) in m) {
+                        w.append("n\t").append(a).append('\t').append(b).append('\t').append(v.toString()).append('\n')
+                    }
                 }
+                synchronized(this) { if (g == generation) tmp.renameTo(File(dir, FILE)) else tmp.delete() }
             }
-            tmp.renameTo(File(context.filesDir, FILE))
         }
     }
 
@@ -121,6 +153,7 @@ object WordStore {
         next.clear()
         loaded = true
         unsaved = 0
+        generation++
         File(context.filesDir, FILE).delete()
     }
 

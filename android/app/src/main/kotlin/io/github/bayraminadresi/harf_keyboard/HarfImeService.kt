@@ -90,6 +90,8 @@ class HarfImeService : InputMethodService() {
         channel.invokeMethod("prefs", KeyboardPrefs.toMap(this, p))
     }
 
+    private var stalls: StallWatch? = null
+
     override fun onCreate() {
         super.onCreate()
         prefs = KeyboardPrefs.of(this)
@@ -112,9 +114,10 @@ class HarfImeService : InputMethodService() {
         )
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         Blocklist.enabled = prefs.getBoolean("filterOffensive", true)
+        stalls = StallWatch(this).also { it.start() }
         Thread {
             Blocklist.load(this)
-            WordStore.load(this)
+            WordStore.warm(this)
         }.start()
         ClipStore.start(this) { prefs.getBoolean("clipHistory", true) }
         watchClipboard()
@@ -141,6 +144,7 @@ class HarfImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        stalls?.alive = false
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         ClipStore.stop(this)
         clipListener?.let { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(it) }
@@ -152,6 +156,7 @@ class HarfImeService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
+        stalls?.shown = true
         flutterView?.detachFromFlutterEngine()
         val view = FlutterView(this, FlutterTextureView(this))
         view.attachToFlutterEngine(engine)
@@ -168,6 +173,7 @@ class HarfImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        stalls?.shown = true
         selStart = info.initialSelStart.coerceAtLeast(0)
         selEnd = info.initialSelEnd.coerceAtLeast(0)
         if (restarting) {
@@ -197,6 +203,7 @@ class HarfImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        stalls?.shown = false
         voice.cancel()
         dust.hide()
         edited?.let { leaveEdited(it) }
