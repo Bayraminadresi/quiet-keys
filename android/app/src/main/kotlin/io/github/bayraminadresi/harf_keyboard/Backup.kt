@@ -14,7 +14,7 @@ object Backup {
     /** The settings that go into the file, and what each must be when it comes back. */
     private val FLAGS = setOf(
         "numberRow", "autoCaps", "doubleSpace", "vibrate", "sound", "autocorrect",
-        "filterOffensive", "deleteDust", "clipHistory", "suggest",
+        "filterOffensive", "deleteDust", "clipHistory", "suggest", "glide",
     )
     private val NUMBERS = setOf("vibrateStrength", "vibrateLength", "keyHeightDp")
     private val CHOICES = mapOf(
@@ -23,6 +23,7 @@ object Backup {
         "theme" to Regex("system|light|dark"),
         "palette" to Regex("[A-Za-z0-9_]{1,30}"),
         "vibrateStyle" to Regex("[a-z]{1,20}"),
+        "split" to Regex("off|sideways|always"),
         "keyHeight" to Regex("[sml]"),
         "voiceLang" to Regex("tr-TR|en-US"),
     )

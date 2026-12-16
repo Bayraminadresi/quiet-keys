@@ -27,9 +27,13 @@ Pick one in the app, and choose which ones you can switch between: hold **?123**
   The last word before an app's own send button is learned too, once the field empties.
 - **A large Turkish dictionary** (about 42,000 words, with their everyday endings) fills the suggestions from the first day and knows far more words when correcting.
 - **Autocorrect**: space fixes a word typed without Turkish marks ("cok" → "çok", "gorusuruz" → "görüşürüz") or with one slip ("mrehaba" → "merhaba"). Words you have typed before win. ⌫ right after brings back what you typed. Names in mid-sentence are left alone. Can be turned off.
+- **Glide typing**: slide your finger over the letters of a word without lifting it. Other words the line could mean appear in the strip; ⌫ takes the whole word back. Works on all three layouts, can be turned off.
+- **Red line without the box** (Android 12+): Quiet Keys has its own offline spell checker. Choose it in Android's settings (there is a shortcut in the app) and tapping a misspelled word only puts the cursor there, with no "Add to dictionary / Delete" box over it.
 - **Emoji**: the smiley at the left of the suggestion strip opens an emoji page with recent emoji and eight categories; matching words ("kalp", "love") also offer an emoji in the strip.
 - **Clipboard history**: the clipboard icon at the right of the strip shows what you copied in the last hour; pin an item to keep it. Stored only on the phone, items Android marks as sensitive (passwords) are skipped. Can be turned off. The magnifying glass searches it: type a word and the matching texts appear above the keys.
 - **Editing keys**: hold the clipboard icon (or tap the pencil next to it) for arrows, start and end of the line and the text, select, select all, copy, cut and paste.
+- **Capitals**: select text and tap the TT icon in the strip for small letters, First Letters or CAPITALS, in turn.
+- **Split keyboard**: the keys in two halves, one for each thumb, when the phone lies sideways or always.
 - **Sums**: type `25*4=` and the result appears in the strip, one tap away. + − × ÷, brackets, decimals and percentages work.
 - **Offensive words hidden** (on by default): swear words never show up in suggestions or voice typing and are never learned. What you type by hand is left as you type it. The list is in `android/app/src/main/assets/blocked.txt`.
 - **Text shortcuts**: set "adr" → your address in Settings; typing the shortcut offers the text first in the strip.

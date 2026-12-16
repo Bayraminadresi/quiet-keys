@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ime_name">Quiet Keys</string>
+    <string name="spell_turkish">Türkçe</string>
+    <string name="spell_english">English</string>
 </resources>

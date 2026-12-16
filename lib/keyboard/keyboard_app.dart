@@ -10,6 +10,7 @@ import 'clip_panel.dart';
 import 'dust.dart';
 import 'edit_panel.dart';
 import 'emoji_panel.dart';
+import 'glide.dart';
 import 'keyboard_theme.dart';
 import 'keyboard_widgets.dart';
 import 'voice_panel.dart';
@@ -46,6 +47,9 @@ class _Touch {
   double accumX = 0, accumY = 0;
   bool movedCursor = false;
   bool longFired = false;
+
+  /// This finger is gliding over the letters of a word.
+  bool gliding = false;
 
   /// Backspace swipe: number of words selected for deletion (-1 = not swiping).
   int swipeWords = -1;
@@ -113,6 +117,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
   /// stays visible: shorter keys, and no number row (digits: hold the top letter row).
   bool get _compact => _screenH > 0 && _screenH < 600;
 
+  /// The keys stand in two halves, one for each thumb.
+  bool get _split =>
+      (_prefs.split == 'always' || (_prefs.split == 'sideways' && _screenH > 0)) &&
+      _kind != 'number' &&
+      _kind != 'phone';
+
   bool get _numberRow => _prefs.numberRow && !_compact;
   static const _stripH = 42.0;
 
@@ -121,6 +131,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
 
   /// Deleted text crumbling to dust above the keys.
   final _dust = DustController();
+
+  /// The line of the finger that is (or may soon be) gliding.
+  final _trail = GlideTrail();
+  int? _trailPointer;
   bool _selecting = false;
   VoiceState? _voice;
 
@@ -239,6 +253,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
       t.cancelTimers();
     }
     _touches.clear();
+    _trail.clear();
+    _trailPointer = null;
     _trackpad = false;
     _selecting = false;
     if (mounted) setState(() {});
@@ -326,15 +342,24 @@ class _KeyboardAppState extends State<KeyboardApp> {
     double topPad,
   ) {
     final maxUnits = rows.map(_units).reduce(math.max);
-    final unit = size.width / maxUnits;
+    final gap = _split ? size.width * (_screenH > 0 ? 0.24 : 0.14) : 0.0;
+    final width = size.width - gap;
+    final unit = width / maxUnits;
     final out = <_Placed>[];
     for (var r = 0; r < rows.length; r++) {
       final row = rows[r];
-      var x = (size.width - _units(row) * unit) / 2;
+      var x = (width - _units(row) * unit) / 2;
       final y = topPad + r * keyH;
       for (final k in row) {
         final w = k.width * unit;
-        out.add(_Placed(k, Rect.fromLTWH(x, y, w, keyH), r));
+        if (gap > 0 && k.kind == KeyKind.space) {
+          // One space for each thumb.
+          out.add(_Placed(k, Rect.fromLTRB(x, y, width / 2, y + keyH), r));
+          out.add(_Placed(k, Rect.fromLTRB(width / 2 + gap, y, x + w + gap, y + keyH), r));
+        } else {
+          final right = x + w / 2 > width / 2 - 0.5;
+          out.add(_Placed(k, Rect.fromLTWH(right ? x + gap : x, y, w, keyH), r));
+        }
         x += w;
       }
     }
@@ -412,6 +437,42 @@ class _KeyboardAppState extends State<KeyboardApp> {
     if (_page != _Page.letters && mounted) {
       setState(() => _page = _Page.letters);
     }
+  }
+
+  bool get _glideOn =>
+      _prefs.glide && _plainKeys && !_password && !_searching && _page == _Page.letters;
+
+  bool _isLetter(KeyDef k) => k.kind == KeyKind.char && _letter.hasMatch(k.text);
+  static final _letter = RegExp(r'^\p{L}$', unicode: true);
+
+  /// The finger left the keys: the line goes to the native side, which finds the word.
+  Future<void> _endGlide() async {
+    final w = _unitWidth;
+    final h = _keys.first.rect.height;
+    List<double> at(Offset o) => [o.dx / w, o.dy / h];
+    final path = [for (final p in _trail.points) ...at(p)];
+    final caps = switch (_shift) { _Shift.locked => 2, _Shift.once => 1, _ => 0 };
+    _trail.clear();
+    _trailPointer = null;
+    _lastWasSpace = false;
+    final next = await _channel.invokeMethod<int>('glide', {
+      'path': path,
+      'keys': {
+        for (final k in _keys)
+          if (_isLetter(k.def)) k.def.text: at(k.rect.center),
+      },
+      'caps': caps,
+    });
+    if (!mounted) return;
+    setState(() {
+      if (_shift == _Shift.once) _shift = _Shift.off;
+      _applyCaps(next ?? 0);
+    });
+  }
+
+  void _case() {
+    _feedback('key');
+    _channel.invokeMethod('case');
   }
 
   Future<void> _delete() async {
@@ -658,6 +719,11 @@ class _KeyboardAppState extends State<KeyboardApp> {
     // Fast typing: a new finger finishes the keys still held by other fingers.
     for (final id in _touches.keys.toList()) {
       final t = _touches[id]!;
+      if (t.gliding) {
+        _touches.remove(id);
+        _endGlide();
+        continue;
+      }
       if (t.popup == null && t.key.def.isChar && !t.longFired) {
         t.cancelTimers();
         _touches.remove(id);
@@ -667,6 +733,12 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final t = _Touch(key, e.localPosition);
     _touches[e.pointer] = t;
     _feedback(_feedbackKind(key.def));
+    if (_glideOn && _isLetter(key.def)) {
+      _trailPointer = e.pointer;
+      _trail.begin(e.localPosition);
+    } else {
+      _trailPointer = null;
+    }
     _startTimers(t);
     if (key.def.kind == KeyKind.delete) _delete();
     setState(() {});
@@ -870,6 +942,17 @@ class _KeyboardAppState extends State<KeyboardApp> {
       if (i != t.popupIndex) setState(() => t.popupIndex = i);
       return;
     }
+    if (e.pointer == _trailPointer && !t.longFired) {
+      _trail.add(e.localPosition);
+      if (t.gliding) return;
+      // Nudging to the key next door still corrects a tap; going further is a glide.
+      if ((e.localPosition - t.start).distance > _unitWidth * 1.25) {
+        t.cancelTimers();
+        _trail.active = true;
+        setState(() => t.gliding = true);
+        return;
+      }
+    }
     final k = t.key.def.kind;
     if (_searching && (k == KeyKind.space || k == KeyKind.delete)) return;
     if (k == KeyKind.space) {
@@ -921,6 +1004,16 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final t = _touches.remove(e.pointer);
     if (t == null) return;
     t.cancelTimers();
+    if (t.gliding) {
+      if (cancel) {
+        _trail.clear();
+        _trailPointer = null;
+      } else {
+        _endGlide();
+      }
+      setState(() {});
+      return;
+    }
     if (t.trackpadTap) {
       setState(() {});
       return;
@@ -1123,6 +1216,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
                                       onBack: () =>
                                           setState(() => _page = _Page.letters),
                                       onClips: _openClips,
+                                      onCase: _case,
                                     ),
                                     _ => _keyboard(
                                       th,
@@ -1166,7 +1260,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
         _keys = _place(rows, size, keyH, topPad);
         final pressed = {
           for (final t in _touches.values)
-            if (!t.trackpadTap) t.key.rect,
+            if (!t.trackpadTap && !t.gliding) t.key.rect,
         };
         final hintDigits = _page == _Page.letters && !_numberRow;
         final children = <Widget>[
@@ -1229,7 +1323,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
                   child: AltPopup(t.popup!, t.popupIndex, th),
                 ),
               );
-            } else if (t.key.def.isChar && !_password && !t.longFired) {
+            } else if (t.key.def.isChar && !_password && !t.longFired && !t.gliding) {
               final r = t.key.rect;
               final pr = Rect.fromLTWH(
                 r.left - r.width * 0.1,
@@ -1254,7 +1348,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
           onPointerMove: _move,
           onPointerUp: _up,
           onPointerCancel: (e) => _up(e, cancel: true),
-          child: Stack(clipBehavior: Clip.none, children: children),
+          child: CustomPaint(
+            foregroundPainter: GlidePainter(_trail, th.accent),
+            child: Stack(clipBehavior: Clip.none, children: children),
+          ),
         );
       },
     );
@@ -1385,6 +1482,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
               divider(),
               slot(order[2], false),
             ],
+            // Selected text: small letters, First Letters, CAPITALS in turn.
+            if (_hasSelection) tool(Icons.text_fields, _case),
             tool(Icons.redo, () {
               _feedback('key');
               _channel.invokeMethod('redo');

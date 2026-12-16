@@ -21,6 +21,9 @@ class EditPanel extends StatelessWidget {
   final ValueChanged<String> onEdit;
   final VoidCallback onSelecting;
   final VoidCallback onDelete;
+
+  /// Writes the selection in lower case, with first capitals or in capitals, in turn.
+  final VoidCallback onCase;
   final VoidCallback onBack;
   final VoidCallback onClips;
   final double bottomInset;
@@ -35,6 +38,7 @@ class EditPanel extends StatelessWidget {
     required this.onEdit,
     required this.onSelecting,
     required this.onDelete,
+    required this.onCase,
     required this.onBack,
     required this.onClips,
     this.bottomInset = 0,
@@ -96,7 +100,8 @@ class EditPanel extends StatelessWidget {
             key(flex: 3, icon: Icons.content_cut, label: t('Cut', 'Kes'), name: t('Cut', 'Kes'), enabled: hasSelection, onTap: () => onEdit('cut')),
           ]),
           row([
-            key(flex: 3, icon: Icons.backspace_outlined, label: t('Delete', 'Sil'), name: t('Delete', 'Sil'), repeat: true, onTap: onDelete),
+            key(flex: 2, icon: Icons.backspace_outlined, label: t('Delete', 'Sil'), name: t('Delete', 'Sil'), repeat: true, onTap: onDelete),
+            key(label: 'Aa', name: t('Capitals or small letters', 'Büyük ya da küçük harf'), enabled: hasSelection, onTap: onCase),
             key(flex: 3, icon: Icons.content_paste, label: t('Paste', 'Yapıştır'), name: t('Paste', 'Yapıştır'), onTap: () => onEdit('paste')),
           ]),
         ],

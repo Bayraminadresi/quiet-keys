@@ -40,7 +40,7 @@ void main() {
               box(c, EmojiPanel(colors: c, recent: const ['😀', '👍'], t: _tr, onEmoji: (_) {}, onDelete: () {}, onBack: () {})),
               box(c, ClipPanel(colors: c, clips: clips, enabled: true, t: _tr, onPaste: (_) {}, onPin: (_) {}, onRemove: (_) {}, onClear: () {}, onBack: () {}, onEdit: () {}, onSearch: () {})),
               box(c, ClipPanel(colors: c, clips: const [], enabled: true, t: _tr, onPaste: (_) {}, onPin: (_) {}, onRemove: (_) {}, onClear: () {}, onBack: () {}, onEdit: () {}, onSearch: () {})),
-              box(c, EditPanel(colors: c, selecting: true, hasSelection: false, t: _tr, onMove: (_, _) {}, onEdit: (_) {}, onSelecting: () {}, onDelete: () {}, onBack: () {}, onClips: () {})),
+              box(c, EditPanel(colors: c, selecting: true, hasSelection: false, t: _tr, onMove: (_, _) {}, onEdit: (_) {}, onSelecting: () {}, onDelete: () {}, onCase: () {}, onBack: () {}, onClips: () {})),
               Container(width: 400, height: 110, margin: const EdgeInsets.all(5), color: c.background,
                   child: ClipSearch(colors: c, query: 'sirnak', clips: clips, t: _tr, barHeight: 42, onPaste: (_) {}, onClose: () {})),
             ],

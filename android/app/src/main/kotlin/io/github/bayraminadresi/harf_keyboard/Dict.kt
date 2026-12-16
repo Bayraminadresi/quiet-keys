@@ -19,10 +19,22 @@ class Dict private constructor(val words: List<String>) {
     /** Places in [words], in the order of the unmarked spellings: one beginning is one stretch. */
     private val sorted: IntArray
 
+    /** First and last unmarked letter → the places in [words] of the words between them. */
+    private val byEnds = HashMap<Int, ArrayList<Int>>()
+
+    /** Places of the words that begin with one of [firsts] and end with one of [lasts] (unmarked letters). */
+    fun between(firsts: Set<Char>, lasts: Set<Char>): List<Int> =
+        firsts.flatMap { a -> lasts.flatMap { b -> byEnds[ends(a, b)] ?: emptyList() } }
+
+    fun key(i: Int): String = keys[i]
+
+    private fun ends(a: Char, b: Char) = a.code * 65536 + b.code
+
     init {
         for (i in words.indices) {
             rank.putIfAbsent(keys[i], i)
             byFold.putIfAbsent(folds[i], i)
+            if (folds[i].length > 1) byEnds.getOrPut(ends(folds[i].first(), folds[i].last())) { ArrayList() } += i
         }
         sorted = words.indices.sortedWith(compareBy { folds[it] }).toIntArray()
     }

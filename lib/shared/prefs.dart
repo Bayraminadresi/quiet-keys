@@ -31,6 +31,8 @@ class Prefs {
   static const keyOnboarded = 'onboarded';
   static const keySuggest = 'suggest';
   static const keyKeyHeightDp = 'keyHeightDp';
+  static const keyGlide = 'glide';
+  static const keySplit = 'split';
 
   bool _b(String k, bool d) => raw[k] is bool ? raw[k] as bool : d;
   String _s(String k, String d) => raw[k] is String ? raw[k] as String : d;
@@ -53,6 +55,12 @@ class Prefs {
   bool get doubleSpace => _b(keyDoubleSpace, false);
   bool get vibrate => _b(keyVibrate, true);
   bool get sound => _b(keySound, true);
+
+  /// Write a word by sliding over its letters.
+  bool get glide => _b(keyGlide, true);
+
+  /// The keys in two halves with a gap between: off | sideways | always.
+  String get split => _s(keySplit, 'off');
 
   /// system | light | dark
   String get theme => _s(keyTheme, 'system');

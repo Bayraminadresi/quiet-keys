@@ -79,6 +79,22 @@ class MainActivity : FlutterActivity() {
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7)
                 }
                 "downloadPack" -> result.success(VoiceInput.downloadPack(this, call.argument<String>("lang") ?: "tr-TR"))
+                // Whether the red lines come from Quiet Keys, which opens no box when a word is tapped.
+                "spellStatus" -> result.success(
+                    if (android.os.Build.VERSION.SDK_INT < 31) "unsupported"
+                    else getSystemService(android.view.textservice.TextServicesManager::class.java).let {
+                        when {
+                            !it.isSpellCheckerEnabled -> "off"
+                            it.currentSpellCheckerInfo?.packageName == packageName -> "ours"
+                            else -> "other"
+                        }
+                    }
+                )
+                "openSpellSettings" -> {
+                    val direct = Intent().setClassName("com.android.settings", "com.android.settings.Settings\$SpellCheckersSettingsActivity")
+                    runCatching { startActivity(direct) }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                    result.success(null)
+                }
                 "openAppSettings" -> {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                     result.success(null)

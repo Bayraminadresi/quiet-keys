@@ -67,6 +67,10 @@ class HarfImeService : InputMethodService() {
     /** The result of the sum just typed ("25*4="), offered in the strip. */
     private var sum: String? = null
 
+    /** The word just written by gliding, with the other words the line could have meant. */
+    private class Glided(val word: String, val others: List<String>, val context: WordContext, val end: Int)
+    private var glided: Glided? = null
+
     /** Whether the keys were last told that text is selected. */
     private var sentSelected = false
 
@@ -189,6 +193,7 @@ class HarfImeService : InputMethodService() {
         } else {
             pending = null
             edited = null
+            glided = null
             edit = 0
         }
         autoSpaceAt = -1
@@ -215,6 +220,7 @@ class HarfImeService : InputMethodService() {
         stalls?.shown = false
         voice.cancel()
         dust.hide()
+        settleGlide()
         edited?.let { leaveEdited(it) }
         WordStore.save(this)
         channel.invokeMethod("finish", null)
@@ -284,6 +290,7 @@ class HarfImeService : InputMethodService() {
         selEnd = newSelEnd
         if (newSelStart != autoSpaceAt) autoSpaceAt = -1
         if (newSelStart == 0 && newSelEnd == 0) learnPendingIfCleared()
+        glided?.let { if (newSelStart != it.end || newSelEnd != it.end) settleGlide() }
         followEdited()
         channel.invokeMethod("caps", capsMode())
         pushSelected()
@@ -303,8 +310,15 @@ class HarfImeService : InputMethodService() {
                 else forgetEdited()
             }
             "delete" -> if (selStart > 0 || selStart != selEnd) edit = -1
-            "pick", "pasteClip", "doubleSpace", "swipeDeleteEnd", "undo", "redo", "edit" -> forgetEdited()
+            "pick", "pasteClip", "doubleSpace", "swipeDeleteEnd", "undo", "redo", "edit", "case", "glide" -> forgetEdited()
         }
+        // The space after a glided word is there already.
+        if (method == "commit" && args == " " && glided?.end == selStart && selStart == selEnd) {
+            settleGlide()
+            autoSpaceAt = -1
+            return capsMode()
+        }
+        if (method in TYPING && method != "delete" && !(method == "pick" && args in (glided?.others ?: emptyList()))) settleGlide()
         when (method) {
             "pasteClip" -> {
                 val text = freshClip
@@ -348,6 +362,7 @@ class HarfImeService : InputMethodService() {
                 when {
                     // A result goes right after "=", and is no word to learn.
                     w == sum -> ic?.commitText(w, 1)
+                    glided?.others?.contains(w) == true -> swapGlide(w)
                     TextTools.isEmoji(w) -> pickEmoji(w)
                     else -> pick(w)
                 }
@@ -376,7 +391,7 @@ class HarfImeService : InputMethodService() {
                 // What was deleted goes back to the keys, which let it crumble to dust.
                 // Only text selected by sliding from ⌫ crumbles to dust (swipeDeleteEnd), not
                 // single letters or held ⌫.
-                if (!undoFix()) deleteBackward()
+                if (!undoGlide() && !undoFix()) deleteBackward()
                 return mapOf("caps" to capsMode(), "gone" to "")
             }
             "undo" -> {
@@ -415,6 +430,24 @@ class HarfImeService : InputMethodService() {
                 val m = args as Map<*, *>
                 moveVertical(m["dir"] as Int, m["select"] == true)
                 return null
+            }
+            "glide" -> {
+                lastFix = null
+                glide(args as Map<*, *>)
+                return capsMode()
+            }
+            "case" -> {
+                val text = ic?.getSelectedText(0)?.toString() ?: return capsMode()
+                val from = minOf(selStart, selEnd)
+                val new = TextTools.nextCase(text, lang() == "tr")
+                if (text.isNotEmpty() && new != text) {
+                    ic.beginBatchEdit()
+                    ic.commitText(new, 1)
+                    // Still selected, so that the next press goes on to the next way.
+                    ic.setSelection(from, from + new.length)
+                    ic.endBatchEdit()
+                }
+                return capsMode()
             }
             "edit" -> {
                 val m = args as Map<*, *>
@@ -555,6 +588,74 @@ class HarfImeService : InputMethodService() {
         if (learnField && suggestionsOn()) WordStore.learn(this, c.prev, word, c.sentenceStart)
     }
 
+    // ------------------------------------------------------------ glide typing
+
+    /** Writes the likeliest word for a line drawn over the keys, and a space; the strip offers the others. */
+    private fun glide(m: Map<*, *>) {
+        val ic = currentInputConnection ?: return
+        fun numbers(o: Any?) = (o as List<*>).map { (it as Number).toFloat() }
+        val path = numbers(m["path"]).chunked(2) { Glide.Point(it[0], it[1]) }
+        val keys = (m["keys"] as Map<*, *>).entries.associate { (k, v) -> (k as String)[0] to numbers(v).let { Glide.Point(it[0], it[1]) } }
+        if (path.size < 2) return
+        // A word typed letter by letter right before: finished now.
+        learnTypedWord()
+        val before = ic.getTextBeforeCursor(80, 0)?.toString() ?: ""
+        val lead = if (selStart == selEnd && before.isNotEmpty() && (before.last().isLetterOrDigit() || before.last() in ".,?!:;)")) " " else ""
+        val c = wordContext(before + lead)
+        val found = WordStore.glide(this, Glide(keys, path), c.prev, lang()).map {
+            when (m["caps"]) {
+                2 -> WordStore.upper(it)
+                1 -> WordStore.capitalize(it)
+                else -> it
+            }
+        }.distinct()
+        val word = found.firstOrNull() ?: return
+        val from = minOf(selStart, selEnd)
+        ic.commitText("$lead$word ", 1)
+        val end = from + lead.length + word.length + 1
+        selStart = end
+        selEnd = end
+        autoSpaceAt = end
+        glided = Glided(word, found.drop(1), c, end)
+        pushSuggestions()
+    }
+
+    /** Another of the words the line could have meant, in place of the one written. */
+    private fun swapGlide(word: String) {
+        val g = glided ?: return
+        val ic = currentInputConnection ?: return
+        val old = g.word + " "
+        if (ic.getTextBeforeCursor(old.length, 0)?.toString() != old) return
+        val end = g.end - g.word.length + word.length
+        glided = Glided(word, listOf(g.word) + (g.others - word), g.context, end)
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(old.length, 0)
+        ic.commitText("$word ", 1)
+        ic.endBatchEdit()
+        selStart = end
+        selEnd = end
+        autoSpaceAt = end
+        pushSuggestions()
+    }
+
+    /** ⌫ right after gliding takes the whole word back. */
+    private fun undoGlide(): Boolean {
+        val g = glided ?: return false
+        glided = null
+        val ic = currentInputConnection ?: return false
+        val text = g.word + " "
+        if (selStart != selEnd || ic.getTextBeforeCursor(text.length, 0)?.toString() != text) return false
+        ic.deleteSurroundingText(text.length, 0)
+        return true
+    }
+
+    /** The glided word stayed: it is learned, like a typed one. */
+    private fun settleGlide() {
+        val g = glided ?: return
+        glided = null
+        if (learnField && suggestionsOn()) WordStore.learn(this, g.context.prev, g.word, g.context.sentenceStart)
+    }
+
     private fun autocorrectOn() = prefs.getBoolean("autocorrect", true)
 
     private fun lang() = if (prefs.getString("layout", "f") == "q") "en" else "tr"
@@ -692,6 +793,12 @@ class HarfImeService : InputMethodService() {
         if (sum != null || hadSum && !suggestionsOn()) {
             channel.invokeMethod("suggestions", mapOf("words" to listOfNotNull(sum), "fix" to false))
             return
+        }
+        glided?.let {
+            if (it.others.isNotEmpty()) {
+                channel.invokeMethod("suggestions", mapOf("words" to it.others.take(3), "fix" to false))
+                return
+            }
         }
         if (!suggestionsOn()) return
         var words = emptyList<String>()
@@ -1004,7 +1111,7 @@ private const val SEPARATORS = " .,?!:;\n"
 private const val PUNCTUATION = ".,?!:;"
 
 /** Anything the keyboard writes or erases: after it, a copied text is no longer offered. */
-private val TYPING = setOf("commit", "pick", "delete", "enter", "doubleSpace", "swipeDeleteEnd", "voiceStart", "undo", "redo")
+private val TYPING = setOf("commit", "pick", "delete", "enter", "doubleSpace", "swipeDeleteEnd", "voiceStart", "undo", "redo", "glide", "case")
 
 /** A copy older than this is not offered in the strip. */
 private const val FRESH_CLIP_MS = 60 * 60 * 1000L

@@ -37,6 +37,9 @@ class AppBridge {
   static Future<void> openAppSettings() => _ch.invokeMethod('openAppSettings');
   static Future<bool> shareText(String text) async => await _ch.invokeMethod<bool>('shareText', {'text': text}) ?? false;
   static Future<bool> shareApk(String name) async => await _ch.invokeMethod<bool>('shareApk', {'name': name}) ?? false;
+  /// Who draws the red lines: ours, other, off or unsupported.
+  static Future<String> spellStatus() async => await _ch.invokeMethod<String>('spellStatus') ?? 'unsupported';
+  static Future<void> openSpellSettings() => _ch.invokeMethod('openSpellSettings');
   static Future<int> learnedCount() async =>
       await _ch.invokeMethod<int>('learnedCount') ?? 0;
   static Future<void> clearLearned() => _ch.invokeMethod('clearLearned');
@@ -90,11 +93,18 @@ class _SettingsPageState extends State<SettingsPage> {
     },
   );
   int _learned = 0;
+  String _spell = 'unsupported';
   double? _heightDrag;
 
   Future<void> _refreshLearned() async {
     final n = await AppBridge.learnedCount();
-    if (mounted && n != _learned) setState(() => _learned = n);
+    final spell = await AppBridge.spellStatus();
+    if (mounted && (n != _learned || spell != _spell)) {
+      setState(() {
+        _learned = n;
+        _spell = spell;
+      });
+    }
   }
 
   Future<void> _shareApp() async {
@@ -422,6 +432,21 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: _p.suggest ? (v) => _set(Prefs.keyAutocorrect, v) : null,
           ),
           SwitchListTile(
+            title: Text(S.glide),
+            subtitle: Text(S.glideBody),
+            value: _p.glide,
+            onChanged: (v) => _set(Prefs.keyGlide, v),
+          ),
+          if (_spell != 'unsupported')
+            ListTile(
+              title: Text(S.spell),
+              subtitle: Text(switch (_spell) { 'ours' => S.spellOurs, 'off' => S.spellOff, _ => S.spellOther }),
+              trailing: _spell == 'ours'
+                  ? Icon(Icons.check_circle, color: cs.primary)
+                  : const Icon(Icons.chevron_right),
+              onTap: AppBridge.openSpellSettings,
+            ),
+          SwitchListTile(
             title: Text(S.filterOffensive),
             subtitle: Text(S.filterOffensiveBody),
             value: _p.filterOffensive,
@@ -617,6 +642,12 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: Text(S.numberRowBody),
             value: _p.numberRow,
             onChanged: (v) => _set(Prefs.keyNumberRow, v),
+          ),
+          _Segmented(
+            title: S.split,
+            value: _p.split,
+            options: {'off': S.splitOff, 'sideways': S.splitSideways, 'always': S.splitAlways},
+            onChanged: (v) => _set(Prefs.keySplit, v),
           ),
           _Segmented(
             title: S.language,

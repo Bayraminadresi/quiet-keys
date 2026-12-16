@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.24.0';
+  static const appVersion = '1.25.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -60,6 +60,28 @@ class S {
   static String get feedback => _t('Key press', 'Tuşa basınca');
   static String get vibrate => _t('Vibrate', 'Titreşim');
   static String get sound => _t('Sound', 'Ses');
+  static String get glide => _t('Glide typing', 'Kaydırarak yazma');
+  static String get glideBody => _t(
+    'Slide your finger over the letters of a word without lifting it. Other words it could be appear in the strip; ⌫ takes the word back.',
+    'Parmağını kaldırmadan kelimenin harflerinin üstünden geçir. Olabilecek diğer kelimeler şeritte çıkar; ⌫ kelimeyi geri alır.',
+  );
+  static String get spell => _t('Red line under typos', 'Yanlış kelimenin altındaki kırmızı çizgi');
+  static String get spellOurs => _t(
+    'Drawn by Quiet Keys: tapping the word opens no box, so you can fix it yourself.',
+    'Quiet Keys çiziyor: kelimeye dokununca pencere açılmaz, kendin düzeltirsin.',
+  );
+  static String get spellOther => _t(
+    'Drawn by another app, which opens a box when you tap the word. To stop that, tap here and choose Quiet Keys as the spell checker.',
+    'Başka bir uygulama çiziyor ve kelimeye dokununca pencere açılıyor. Açılmasın diye buraya dokun, yazım denetleyici olarak Quiet Keys\'i seç.',
+  );
+  static String get spellOff => _t(
+    'Off in Android\'s settings. Tap to open them.',
+    'Android ayarlarında kapalı. Açmak için dokun.',
+  );
+  static String get split => _t('Split keyboard', 'Bölünmüş klavye');
+  static String get splitOff => _t('Off', 'Kapalı');
+  static String get splitSideways => _t('Sideways', 'Yan tutunca');
+  static String get splitAlways => _t('Always', 'Her zaman');
   static String get deleteDust => _t('Dust when deleting', 'Silerken toz efekti');
   static String get deleteDustBody => _t(
     'Deleted letters crumble into little grains above the keys.',
@@ -187,8 +209,8 @@ class S {
 
   static String get tips => _t('Tips', 'İpuçları');
   static String get tipsBody => _t(
-    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the mic key and speak; lift to insert, slide up to cancel\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word\n• The smiley at the left of the strip opens emoji, the clipboard at its right your copied texts, with a search; hold it for select, copy, cut and paste keys\n• Type a sum and = (25*4=) to get the result in the strip\n• ⌫ right after an autocorrection brings back what you typed',
-    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Mikrofona basılı tutup konuş; bırakınca eklenir, iptal için yukarı kaydır\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur\n• Şeridin solundaki gülen yüz emojileri, sağındaki pano kopyaladıklarını açar, içinde arama da var; basılı tutunca seçme, kopyalama, kesme ve yapıştırma tuşları gelir\n• Bir işlem ve = yaz (25*4=), sonucu şeritte çıkar\n• Otomatik düzeltmeden hemen sonra ⌫ yazdığını geri getirir',
+    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the mic key and speak; lift to insert, slide up to cancel\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word\n• The smiley at the left of the strip opens emoji, the clipboard at its right your copied texts, with a search; hold it for select, copy, cut and paste keys\n• Type a sum and = (25*4=) to get the result in the strip\n• Slide over a word\'s letters without lifting your finger to write it\n• Select text and tap TT in the strip for small letters, First Letters or CAPITALS\n• ⌫ right after an autocorrection brings back what you typed',
+    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Mikrofona basılı tutup konuş; bırakınca eklenir, iptal için yukarı kaydır\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur\n• Şeridin solundaki gülen yüz emojileri, sağındaki pano kopyaladıklarını açar, içinde arama da var; basılı tutunca seçme, kopyalama, kesme ve yapıştırma tuşları gelir\n• Bir işlem ve = yaz (25*4=), sonucu şeritte çıkar\n• Parmağını kaldırmadan harflerin üstünden geçerek kelimeyi yaz\n• Metni seçip şeritteki TT simgesine dokununca küçük harf, İlk Harfler Büyük ve BÜYÜK HARF sırayla gelir\n• Otomatik düzeltmeden hemen sonra ⌫ yazdığını geri getirir',
   );
 
   static String get voice => _t('Voice typing', 'Sesle yazma');

@@ -436,6 +436,79 @@ object WordStore {
         return scored.sortedByDescending { it.second }.take(n).map { (c, _) -> forms[c] ?: main.shown(c) }
     }
 
+    // ------------------------------------------------------------ glide typing
+
+    /** Up to [n] words for a line drawn over the keys, the likeliest first, after the word [prev]. */
+    @Synchronized
+    fun glide(context: Context, glide: Glide, prev: String?, lang: String, n: Int = 4): List<String> {
+        if (!glide.usable) return emptyList()
+        load(context)
+        val after = prev?.let { next[lower(it)] }
+        val best = HashMap<String, Float>()
+        fun offer(k: String, rank: Float) {
+            if (Blocklist.isBlocked(k)) return
+            // What usually follows the word before counts as much more common.
+            val r = after?.get(k)?.let { minOf(rank, 60f) / (1 + it) } ?: rank
+            val cost = glide.cost(k, r) ?: return
+            val old = best[k]
+            if (old == null || cost < old) best[k] = cost
+        }
+        val main = dict(lang)
+        val other = dict(if (lang == "tr") "en" else "tr")
+        for (i in main.between(glide.firsts, glide.lasts)) offer(main.key(i), i.toFloat())
+        // The other language's words only when they fit clearly better.
+        for (i in other.between(glide.firsts, glide.lasts)) if (main.rank[other.key(i)] == null) offer(other.key(i), i * 3f + 3000f)
+        for ((k, c) in counts) {
+            if (k.length < 2) continue
+            val f = folded.getOrPut(k) { fold(k) }
+            if (f.first() in glide.firsts && f.last() in glide.lasts) offer(k, 1500f / c)
+        }
+        return best.entries.sortedBy { it.value }.take(n).map { (k, _) -> forms[k] ?: main.rank[k]?.let { main.words[it] } ?: other.shown(k) }
+    }
+
+    // ------------------------------------------------------------ spell checking
+
+    /** More endings than autocorrect needs, to see that a word the lists lack is put together right. */
+    private val ENDINGS = SUFFIXES + ("iyor ıyor uyor üyor yor ecek acak eceğ acağ mek mak me ma en an ip ıp up üp yen yan " +
+        "sa se arak erek ken yken ar er ır ir ur ür maz mez dık dik duk dük tık tik tuk tük dığ diğ duğ düğ tığ tiğ tuğ tüğ " +
+        "abil ebil yabil yebil meli malı siz sız suz süz ci cı cu cü çi çı çu çü li lı lu lü lığ liğ luğ lüğ " +
+        "imiz ımız umuz ümüz iniz ınız unuz ünüz leri ları sini sını sunu sünü ine ına una üne ini ını unu ünü inde ında unda ünde " +
+        "yıp yip yup yüp mıyor miyor muyor müyor leş laş len lan ama eme yama yeme am em yam yem ası esi yası yesi " +
+        "ğı ği ğu ğü ğa ğe dıkça dikçe dukça dükçe cık cik cuk cük inden ından undan ünden nda nde ndan nden yla yle ca ce cağ ceğ tır tir tur tür t k iş ış uş üş il ıl ul ül").split(' ')
+
+    /**
+     * The word looks misspelled: not known, and no known word with endings either. Names (a
+     * capital first), short words and anything with a digit or apostrophe are left alone.
+     */
+    @Synchronized
+    fun looksWrong(context: Context, word: String): Boolean {
+        load(context)
+        val tr = dict("tr")
+        if (tr === Dict.EMPTY || word.length < 3 || !isWord(word) || !word.all { it.isLetter() } || word[0].isUpperCase()) return false
+        val k = lower(word)
+        // Typing a word once already teaches it, slips included: only words typed a few times count as right.
+        fun known(w: String) = (counts[w] ?: 0) >= 3 || w in tr.rank
+        if (known(k) || k in dict("en").rank) return false
+        for (i in 2 until k.length) {
+            // Two-letter stems ("as", "an") only under a long run of endings.
+            if (i == 2 && k.length < 7) continue
+            val stem = k.substring(0, i)
+            // "kitab-ı" comes from "kitap", "durağ-ı" from "durak".
+            val hard = when (stem.last()) { 'b' -> 'p'; 'c' -> 'ç'; 'd' -> 't'; 'ğ' -> 'k'; else -> null }?.let { stem.dropLast(1) + it }
+            if ((known(stem) || hard != null && hard in tr.rank) && endings(k, i)) return false
+        }
+        return true
+    }
+
+    /** The rest of [k] from [from] is made of endings. */
+    private fun endings(k: String, from: Int): Boolean {
+        if (from == k.length) return true
+        for (to in from + 1..minOf(k.length, from + 5)) {
+            if (k.substring(from, to) in ENDINGS && endings(k, to)) return true
+        }
+        return false
+    }
+
     /** Letters, with an apostrophe inside for Turkish suffixes ("Ali'nin"); 2 to 32 long. */
     fun isWord(s: String): Boolean =
         s.length in 2..32 && s[0].isLetter() && s.last().isLetter() && s.all { it.isLetter() || it == '\'' || it == '’' }

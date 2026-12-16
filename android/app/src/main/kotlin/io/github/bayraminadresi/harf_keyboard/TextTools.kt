@@ -73,6 +73,26 @@ object TextTools {
 
     fun isEmoji(s: String): Boolean = s.isNotEmpty() && !s[0].isLetterOrDigit() && s.codePointAt(0) > 0x2000
 
+    // ------------------------------------------------------------ capitals
+
+    /** The next way to write selected text: lower case → First Letters → CAPITALS → lower case. */
+    fun nextCase(text: String, turkish: Boolean): String {
+        val loc = if (turkish) TR else Locale.ENGLISH
+        val low = text.lowercase(loc)
+        val up = text.uppercase(loc)
+        val title = StringBuilder(low.length)
+        for (ch in low) {
+            val inside = title.isNotEmpty() && (title.last().isLetter() || title.last() in "'’")
+            title.append(if (ch.isLetter() && !inside) ch.toString().uppercase(loc) else ch)
+        }
+        return when (text) {
+            up -> low
+            low -> title.toString()
+            title.toString() -> up
+            else -> low
+        }
+    }
+
     // ------------------------------------------------------------ text shortcuts
 
     /** Shortcut (lower case) → the text it stands for, from the "shortcuts" preference (JSON). */
