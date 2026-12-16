@@ -83,6 +83,9 @@ class VoiceInput(private val context: Context, private val events: Events) {
     private val restarts = ArrayDeque<Long>()
     private var pipeRead: ParcelFileDescriptor? = null
     private var testFile: File? = null
+    private val music = MusicPause(context)
+    /** Music was playing when the microphone opened; it takes a moment to fade out. */
+    @Volatile private var musicFading = false
 
     val active get() = running
 
@@ -108,6 +111,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         nudges = 0
         heardTo = 0
         restarts.clear()
+        musicFading = music.pause()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val t = VoiceTake()
             take = t
@@ -158,6 +162,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         recognizer = null
         runCatching { pipeRead?.close() }
         pipeRead = null
+        music.resume()
     }
 
     private fun recognizer(): SpeechRecognizer =
@@ -329,7 +334,8 @@ class VoiceInput(private val context: Context, private val events: Events) {
                     dead = if (VoiceMeter.dbOf(frame, n) <= VoiceMeter.SILENT) dead + 1 else 0
                     if (dead > 75) throw MicError("only silence")
                     // Decided in the first half second; changing it later would cut into words.
-                    if (leaveNoise && count == 25 && take.meter.noisy) {
+                    // Music that is just fading out is not a noisy place, so it gets longer.
+                    if (leaveNoise && count == (if (musicFading) 50 else 25) && take.meter.noisy) {
                         Log.i(TAG, "noisy place (${take.meter.floor.toInt()} dBFS)")
                         return true
                     }
