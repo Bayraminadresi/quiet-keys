@@ -1,0 +1,7 @@
+words_tr_big.txt is adapted from FrequencyWords (content/2018/tr/tr_50k.txt) by Hermit Dave,
+https://github.com/hermitdave/FrequencyWords, made from OpenSubtitles 2018.
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0),
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: misspellings, offensive words and most foreign words and names were removed; counts were
+left out; names of places and peoples got their capital. See tool/build_big_list.py.

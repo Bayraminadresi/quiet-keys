@@ -56,6 +56,8 @@ object KeyboardPrefs {
 
     private fun norm(lang: String): String = if (lang == "tr") "tr" else "en"
 
+    fun langChoice(context: Context): String = langChoice(context, of(context))
+
     fun put(prefs: SharedPreferences, key: String, value: Any?) {
         val e = prefs.edit()
         when (value) {

@@ -8,6 +8,7 @@ import '../shared/layouts.dart';
 import '../shared/prefs.dart';
 import 'clip_panel.dart';
 import 'dust.dart';
+import 'edit_panel.dart';
 import 'emoji_panel.dart';
 import 'keyboard_theme.dart';
 import 'keyboard_widgets.dart';
@@ -21,7 +22,7 @@ class KeyboardApp extends StatefulWidget {
   State<KeyboardApp> createState() => _KeyboardAppState();
 }
 
-enum _Page { letters, symbols, symbols2, emoji, clips }
+enum _Page { letters, symbols, symbols2, emoji, clips, edit }
 
 enum _Shift { off, once, locked }
 
@@ -72,6 +73,17 @@ class _KeyboardAppState extends State<KeyboardApp> {
   /// The middle suggestion is an autocorrection: space will put it in.
   bool _fix = false;
   List<ClipItem> _clips = const [];
+
+  /// What is typed into the clipboard search; null when not searching. The keys then write
+  /// here and not into the app.
+  String? _query;
+  bool get _searching => _query != null;
+
+  /// Text is selected in the app.
+  bool _hasSelection = false;
+
+  /// The editing panel's arrows select.
+  bool _editSelect = false;
   _Shift _shift = _Shift.off;
   DateTime _lastShiftTap = DateTime(0);
   String _kind = 'text';
@@ -140,6 +152,8 @@ class _KeyboardAppState extends State<KeyboardApp> {
           _screenH = (m['screen'] as num? ?? 0).toDouble();
           _suggestions = const [];
           _page = _Page.letters;
+          _query = null;
+          _editSelect = false;
           _lastWasSpace = false;
           _shift = _Shift.off;
           // Otherwise the panel would go while the microphone stays open.
@@ -148,7 +162,15 @@ class _KeyboardAppState extends State<KeyboardApp> {
         });
       case 'finish':
         _cancelAll();
-        if (mounted) setState(() => _voice = null);
+        if (mounted) {
+          setState(() {
+            _voice = null;
+            _query = null;
+          });
+        }
+      case 'selected':
+        final on = call.arguments == true;
+        if (on != _hasSelection) setState(() => _hasSelection = on);
       case 'caps':
         if (_touches.isEmpty && !_trackpad) {
           setState(() => _applyCaps(call.arguments as int));
@@ -203,7 +225,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
   }
 
   void _applyCaps(int caps) {
-    if (_shift == _Shift.locked) return;
+    if (_shift == _Shift.locked || _searching) return;
     final auto =
         _prefs.autoCaps &&
         _kind == 'text' &&
@@ -231,7 +253,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
     if (_kind == 'phone') return phonePad;
     final rows = <List<KeyDef>>[];
     switch (_page) {
-      case _Page.letters || _Page.emoji || _Page.clips:
+      case _Page.letters || _Page.emoji || _Page.clips || _Page.edit:
         if (_numberRow) {
           // Digits stretch to the width of the widest letter row: no gaps at the sides.
           final w =
@@ -262,7 +284,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       'email' => const KeyDef('@'),
       // Hold the comma key for voice typing.
       _ =>
-        _password ? const KeyDef(',') : const KeyDef(',', kind: KeyKind.comma),
+        _password || _searching ? const KeyDef(',') : const KeyDef(',', kind: KeyKind.comma),
     };
     // No globe key: hold ?123 to switch layouts or keyboards.
     final side = [
@@ -272,7 +294,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
       comma,
       // A visible microphone key in ordinary text fields (holding the comma still works too);
       // on the symbol pages the same place opens the emoji.
-      if (_page == _Page.letters && _plainKeys && !_password)
+      // While searching the clipboard, neither: both write into the app.
+      if (_searching)
+        ...<KeyDef>[]
+      else if (_page == _Page.letters && _plainKeys && !_password)
         const KeyDef.special(KeyKind.voice, width: 1)
       else if (_page != _Page.letters && !_password)
         const KeyDef.special(KeyKind.emoji, width: 1),
@@ -354,6 +379,13 @@ class _KeyboardAppState extends State<KeyboardApp> {
   String _altLabel(String s) => _upper ? _kl.upper(s) : s;
 
   Future<void> _commit(String text) async {
+    if (_searching) {
+      setState(() {
+        _query = _query! + text;
+        if (_shift == _Shift.once) _shift = _Shift.off;
+      });
+      return;
+    }
     final wasShiftOnce = _shift == _Shift.once;
     final caps = await _channel.invokeMethod<int>('commit', text) ?? 0;
     _lastWasSpace = false;
@@ -365,6 +397,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
   }
 
   Future<void> _space() async {
+    if (_searching) return _commit(' ');
     if (_prefs.doubleSpace && _lastWasSpace && _kind == 'text' && !_password) {
       final done = await _channel.invokeMethod<bool>('doubleSpace') ?? false;
       if (done) {
@@ -382,6 +415,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
   }
 
   Future<void> _delete() async {
+    if (_searching) {
+      setState(() => _query = _query!.characters.skipLast(1).string);
+      return;
+    }
     _lastWasSpace = false;
     _afterDelete(await _channel.invokeMethod('delete'));
   }
@@ -429,6 +466,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
         _commit(_label(k));
       case KeyKind.space:
         _space();
+      case KeyKind.enter when _searching:
+        // With one text left, Enter pastes it.
+        final found = ClipItem.search(_clips, _query!);
+        if (found.length == 1) _paste(found.first);
       case KeyKind.enter:
         _lastWasSpace = false;
         _channel.invokeMethod<int>('enter').then((caps) {
@@ -674,7 +715,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       });
     } else if (k.kind == KeyKind.space) {
       t.longTimer = Timer(const Duration(milliseconds: 350), () {
-        if (!t.movedCursor) _enterTrackpad(t);
+        if (!t.movedCursor && !_searching) _enterTrackpad(t);
       });
     } else if (k.kind == KeyKind.symbols &&
         (_prefs.enabledLayouts.length > 1 || _canSwitch)) {
@@ -758,6 +799,48 @@ class _KeyboardAppState extends State<KeyboardApp> {
     });
   }
 
+  void _openEdit() {
+    _feedback('key');
+    setState(() {
+      _page = _Page.edit;
+      _editSelect = false;
+    });
+  }
+
+  void _edit(String op) {
+    _feedback('key');
+    _channel.invokeMethod('edit', {'op': op, 'select': _editSelect});
+    // Copying, cutting and pasting end the selection.
+    if (op == 'copy' || op == 'cut' || op == 'paste') setState(() => _editSelect = false);
+  }
+
+  void _paste(ClipItem c) {
+    _feedback('key');
+    _channel.invokeMethod('commit', c.text);
+    setState(() {
+      _query = null;
+      _page = _Page.letters;
+    });
+  }
+
+  void _openSearch() {
+    _feedback('key');
+    setState(() {
+      _query = '';
+      _page = _Page.letters;
+      _shift = _Shift.off;
+    });
+  }
+
+  void _closeSearch() {
+    _feedback('key');
+    _cancelAll();
+    setState(() {
+      _query = null;
+      _page = _Page.clips;
+    });
+  }
+
   Future<void> _clipCall(String method, Object? arg) async {
     _feedback('key');
     final raw = await _channel.invokeMethod(method, arg);
@@ -788,6 +871,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       return;
     }
     final k = t.key.def.kind;
+    if (_searching && (k == KeyKind.space || k == KeyKind.delete)) return;
     if (k == KeyKind.space) {
       // Quick slide on space moves the cursor sideways.
       final dx = e.localPosition.dx - t.start.dx;
@@ -904,12 +988,14 @@ class _KeyboardAppState extends State<KeyboardApp> {
         !_password && (_kind == 'text' || _kind == 'email' || _kind == 'url')
         ? (_compact ? 36.0 : _stripH)
         : 0.0;
+    // The search adds a row with the texts found.
+    final found = _searching ? (_compact ? 42.0 : 66.0) : 0.0;
     if (_compact) {
-      final room = _screenH * 0.6 - strip - topPad - bottomPad;
+      final room = _screenH * 0.6 - strip - found - topPad - bottomPad;
       keyH = math.min(keyH, math.max(30.0, room / rows.length));
     }
     final keysHeight = rows.length * keyH + topPad + bottomPad;
-    final height = keysHeight + strip;
+    final height = keysHeight + strip + found;
     if (height != _sentHeight) {
       _sentHeight = height;
       _channel.invokeMethod('setHeight', height.round());
@@ -965,7 +1051,20 @@ class _KeyboardAppState extends State<KeyboardApp> {
                           Positioned.fill(
                             child: Column(
                               children: [
-                                if (strip > 0)
+                                if (_searching)
+                                  SizedBox(
+                                    height: strip + found,
+                                    child: ClipSearch(
+                                      colors: th,
+                                      query: _query!,
+                                      clips: _clips,
+                                      t: _t,
+                                      barHeight: strip,
+                                      onPaste: _paste,
+                                      onClose: _closeSearch,
+                                    ),
+                                  )
+                                else if (strip > 0)
                                   SizedBox(height: strip, child: _strip(th)),
                                 Expanded(
                                   child: switch (_page) {
@@ -988,11 +1087,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
                                       enabled: _prefs.clipHistory,
                                       t: _t,
                                       bottomInset: navInset,
-                                      onPaste: (c) {
-                                        _feedback('key');
-                                        _channel.invokeMethod('commit', c.text);
-                                        setState(() => _page = _Page.letters);
-                                      },
+                                      onPaste: _paste,
                                       onPin: (c) => _clipCall('pinClip', c.id),
                                       onRemove: (c) =>
                                           _clipCall('deleteClip', c.id),
@@ -1000,6 +1095,34 @@ class _KeyboardAppState extends State<KeyboardApp> {
                                           _clipCall('clearClips', null),
                                       onBack: () =>
                                           setState(() => _page = _Page.letters),
+                                      onEdit: _openEdit,
+                                      onSearch: _openSearch,
+                                    ),
+                                    _Page.edit => EditPanel(
+                                      colors: th,
+                                      selecting: _editSelect,
+                                      hasSelection: _hasSelection,
+                                      t: _t,
+                                      bottomInset: navInset,
+                                      onMove: (dx, dy) {
+                                        _feedback('key');
+                                        _channel.invokeMethod(
+                                          dx != 0 ? 'cursorH' : 'cursorV',
+                                          {'dir': dx + dy, 'select': _editSelect},
+                                        );
+                                      },
+                                      onEdit: _edit,
+                                      onSelecting: () {
+                                        _feedback('key');
+                                        setState(() => _editSelect = !_editSelect);
+                                      },
+                                      onDelete: () {
+                                        _feedback('delete');
+                                        _delete();
+                                      },
+                                      onBack: () =>
+                                          setState(() => _page = _Page.letters),
+                                      onClips: _openClips,
                                     ),
                                     _ => _keyboard(
                                       th,
@@ -1174,9 +1297,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
       ),
     );
     // A tool whose page is open is shown pressed, like a selected tab.
-    Widget tool(IconData icon, VoidCallback onTap, {bool on = false}) => GestureDetector(
+    Widget tool(IconData icon, VoidCallback onTap, {bool on = false, VoidCallback? onHold}) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      onLongPress: onHold,
       child: SizedBox(
         width: 38,
         height: double.infinity,
@@ -1267,8 +1391,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
             }),
             tool(
               Icons.content_paste,
-              on: _page == _Page.clips,
-              () => _page == _Page.clips
+              on: _page == _Page.clips || _page == _Page.edit,
+              // Held, it opens the editing panel straight away.
+              onHold: _openEdit,
+              () => _page == _Page.clips || _page == _Page.edit
                   ? setState(() => _page = _Page.letters)
                   : _openClips(),
             ),
@@ -1305,6 +1431,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       _prefs.enabledLayouts.length > 1
           ? Icons.language
           : Icons.keyboard_alt_outlined,
+    KeyKind.enter when _searching => Icons.content_paste_go,
     KeyKind.enter => switch (_enter) {
       'search' => Icons.search,
       'send' => Icons.send,

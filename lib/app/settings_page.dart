@@ -8,6 +8,7 @@ import '../keyboard/keyboard_theme.dart';
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
 import 'intro_page.dart';
+import 'learned_page.dart';
 import 'shortcuts_page.dart';
 import 'strings.dart';
 
@@ -39,6 +40,16 @@ class AppBridge {
   static Future<int> learnedCount() async =>
       await _ch.invokeMethod<int>('learnedCount') ?? 0;
   static Future<void> clearLearned() => _ch.invokeMethod('clearLearned');
+  /// Learned words and how often each was typed, most used first.
+  static Future<List<(String, int)>> learnedList() async => [
+        for (final e in await _ch.invokeMethod<List>('learnedList') ?? const [])
+          ((e as List)[0] as String, (e[1] as num).toInt()),
+      ];
+  static Future<void> forgetLearned(List<String> words) => _ch.invokeMethod('forgetLearned', {'words': words});
+
+  /// Opens Android's file screen. `status` is ok, cancelled, failed or invalid.
+  static Future<Map> backup(String name) async => await _ch.invokeMethod<Map>('backup', {'name': name}) ?? const {};
+  static Future<Map> restore() async => await _ch.invokeMethod<Map>('restore') ?? const {};
   static Future<String?> exportLearned() => _ch.invokeMethod<String>('exportLearned');
 
   /// Sets the app language (system | en | tr) and returns the settings as they now are.
@@ -112,35 +123,33 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!ok && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.shareFailed)));
   }
 
-  Future<void> _confirmClear() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(S.clearLearnedTitle),
-        content: Text(S.clearLearnedBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(S.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(S.clear),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await AppBridge.clearLearned();
-    _refreshLearned();
+  void _say(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _exportLearned() async {
-    final name = await AppBridge.exportLearned();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(name == null ? S.exportFailed : S.exportedTo(name))),
-    );
+  Future<void> _backup() async {
+    final d = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final r = await AppBridge.backup('QuietKeys-backup-${d.year}-${two(d.month)}-${two(d.day)}.json');
+    if (r['status'] == 'ok') _say(S.backupDone);
+    if (r['status'] == 'failed') _say(S.backupFailed);
+  }
+
+  Future<void> _restore() async {
+    final r = await AppBridge.restore();
+    switch (r['status']) {
+      case 'ok':
+        final p = await AppBridge.prefs();
+        if (!mounted) return;
+        setState(() => _p = p);
+        widget.onPrefs(p);
+        _refreshLearned();
+        _say(S.restored(r['words'] as int? ?? 0, r['shortcuts'] as int? ?? 0));
+      case 'invalid':
+        _say(S.restoreInvalid);
+      case 'failed':
+        _say(S.restoreFailed);
+    }
   }
 
   int _tick = 0;
@@ -440,16 +449,32 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             title: Text(S.clearLearned),
             subtitle: Text(S.learnedWords(_learned)),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LearnedPage()));
+              _refreshLearned();
+            },
+          ),
+          _Header(S.backup),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(S.backupBody, style: TextStyle(color: cs.onSurfaceVariant, height: 1.4)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                TextButton(
-                  onPressed: _learned == 0 ? null : _exportLearned,
-                  child: Text(S.exportLearned),
+                FilledButton.tonalIcon(
+                  onPressed: _backup,
+                  icon: const Icon(Icons.save_alt),
+                  label: Text(S.backupMake),
                 ),
-                TextButton(
-                  onPressed: _learned == 0 ? null : _confirmClear,
-                  child: Text(S.clear),
+                OutlinedButton.icon(
+                  onPressed: _restore,
+                  icon: const Icon(Icons.restore),
+                  label: Text(S.backupRestore),
                 ),
               ],
             ),
@@ -632,6 +657,11 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.info_outline),
             title: Text(S.about),
             subtitle: const Text('${S.appVersion} · ${S.license}'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: Text(S.wordList),
+            subtitle: const Text(S.wordListCredit),
           ),
         ],
       ),

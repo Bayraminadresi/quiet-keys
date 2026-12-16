@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.23.7';
+  static const appVersion = '1.24.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -99,7 +99,42 @@ class S {
     'Tuşların üstündeki satır, daha önce yazdıklarından kelime önerir. Yalnız bu telefonda öğrenilir; şifre alanlarında asla.',
   );
   static String get clearLearned => _t('Learned words', 'Öğrenilen kelimeler');
-  static String get exportLearned => _t('Export', 'Dışa aktar');
+  static String get learnedBody => _t(
+    'Words the keyboard learned from your typing, most used first. Tick the ones it should forget.',
+    'Klavyenin yazdıklarından öğrendiği kelimeler, en çok kullanılan üstte. Unutmasını istediklerini işaretle.',
+  );
+  static String get learnedSearch => _t('Search words', 'Kelime ara');
+  static String get learnedEmpty => _t('No words yet', 'Henüz kelime yok');
+  static String get learnedNoMatch => _t('No such word', 'Böyle bir kelime yok');
+  static String times(int n) => _t(n == 1 ? 'typed once' : 'typed $n times', '$n kez yazıldı');
+  static String deleteWords(int n) => _t(n == 1 ? 'Delete 1 word' : 'Delete $n words', '$n kelimeyi sil');
+  static String deleteWordsTitle(int n) =>
+      _t(n == 1 ? 'Delete 1 word?' : 'Delete $n words?', '$n kelime silinsin mi?');
+  static String get deleteWordsBody => _t(
+    'The keyboard forgets these words and how often you typed them.',
+    'Klavye bu kelimeleri ve kaç kez yazdığını unutur.',
+  );
+  static String deletedWords(int n) => _t(n == 1 ? '1 word deleted' : '$n words deleted', '$n kelime silindi');
+  static String get clearAll => _t('Delete all words', 'Bütün kelimeleri sil');
+  static String get backup => _t('Back up and restore', 'Yedekle ve geri yükle');
+  static String get backupBody => _t(
+    'Settings, shortcuts and learned words in one file. It holds words you have typed, so keep it somewhere safe. Restoring sets the settings as in the file and adds its shortcuts and words to yours.',
+    'Ayarlar, kısayollar ve öğrenilen kelimeler tek dosyada. Dosyada yazdığın kelimeler bulunur, güvenli bir yerde sakla. Geri yükleyince ayarlar dosyadaki gibi olur; kısayollar ve kelimeler buradakilere eklenir.',
+  );
+  static String get backupMake => _t('Back up', 'Yedekle');
+  static String get backupRestore => _t('Restore', 'Geri yükle');
+  static String get backupDone => _t('Backup saved', 'Yedek kaydedildi');
+  static String get backupFailed => _t('Could not save the backup', 'Yedek kaydedilemedi');
+  static String get restoreFailed => _t('Could not read the file', 'Dosya okunamadı');
+  static String get restoreInvalid => _t('This is not a Quiet Keys backup', 'Bu bir Quiet Keys yedeği değil');
+  static String restored(int words, int shortcuts) => _t(
+        'Restored: settings, $shortcuts shortcuts, $words new words',
+        'Geri yüklendi: ayarlar, $shortcuts kısayol, $words yeni kelime',
+      );
+  static String get wordList => _t('Turkish word list', 'Türkçe kelime listesi');
+  static const wordListCredit =
+      'FrequencyWords, Hermit Dave (OpenSubtitles 2018) · CC BY-SA 4.0\ngithub.com/hermitdave/FrequencyWords';
+  static String get exportLearned => _t('Export as text', 'Metin olarak dışa aktar');
   static String exportedTo(String name) => _t('Saved to Downloads: $name', 'İndirilenler klasörüne kaydedildi: $name');
   static String get exportFailed => _t('Could not save the words', 'Kelimeler kaydedilemedi');
   static String learnedWords(int n) =>
@@ -152,8 +187,8 @@ class S {
 
   static String get tips => _t('Tips', 'İpuçları');
   static String get tipsBody => _t(
-    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the mic key and speak; lift to insert, slide up to cancel\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word\n• The smiley at the left of the strip opens emoji, the clipboard at its right your copied texts\n• ⌫ right after an autocorrection brings back what you typed',
-    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Mikrofona basılı tutup konuş; bırakınca eklenir, iptal için yukarı kaydır\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur\n• Şeridin solundaki gülen yüz emojileri, sağındaki pano kopyaladıklarını açar\n• Otomatik düzeltmeden hemen sonra ⌫ yazdığını geri getirir',
+    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the mic key and speak; lift to insert, slide up to cancel\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word\n• The smiley at the left of the strip opens emoji, the clipboard at its right your copied texts, with a search; hold it for select, copy, cut and paste keys\n• Type a sum and = (25*4=) to get the result in the strip\n• ⌫ right after an autocorrection brings back what you typed',
+    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Mikrofona basılı tutup konuş; bırakınca eklenir, iptal için yukarı kaydır\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur\n• Şeridin solundaki gülen yüz emojileri, sağındaki pano kopyaladıklarını açar, içinde arama da var; basılı tutunca seçme, kopyalama, kesme ve yapıştırma tuşları gelir\n• Bir işlem ve = yaz (25*4=), sonucu şeritte çıkar\n• Otomatik düzeltmeden hemen sonra ⌫ yazdığını geri getirir',
   );
 
   static String get voice => _t('Voice typing', 'Sesle yazma');

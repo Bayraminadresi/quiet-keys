@@ -64,6 +64,12 @@ class HarfImeService : InputMethodService() {
     /** Where the space added after a picked suggestion ends, so punctuation can replace it. */
     private var autoSpaceAt = -1
 
+    /** The result of the sum just typed ("25*4="), offered in the strip. */
+    private var sum: String? = null
+
+    /** Whether the keys were last told that text is selected. */
+    private var sentSelected = false
+
     /** The word being typed right now, so it can still be learned if the app sends and clears the field. */
     private var pending: WordContext? = null
 
@@ -118,6 +124,8 @@ class HarfImeService : InputMethodService() {
         Thread {
             Blocklist.load(this)
             WordStore.warm(this)
+            // A box opened while the lists were being read is still without words.
+            android.os.Handler(mainLooper).post { if (isInputViewShown) pushSuggestions() }
         }.start()
         ClipStore.start(this) { prefs.getBoolean("clipHistory", true) }
         watchClipboard()
@@ -197,6 +205,7 @@ class HarfImeService : InputMethodService() {
         }
         // An app that only refreshes its box (browsers do, while words come in) does not end the dictation.
         channel.invokeMethod("start", editorMap(info) + ("keepVoice" to (restarting && voice.active)))
+        pushSelected(force = true)
         pushClip()
         pushSuggestions()
     }
@@ -243,6 +252,14 @@ class HarfImeService : InputMethodService() {
         channel.invokeMethod("clip", shown)
     }
 
+    /** Tells the editing panel whether there is something to copy or cut. */
+    private fun pushSelected(force: Boolean = false) {
+        val on = selStart != selEnd
+        if (!force && on == sentSelected) return
+        sentSelected = on
+        channel.invokeMethod("selected", on)
+    }
+
     private fun dustOn() = prefs.getBoolean("deleteDust", true)
 
     /**
@@ -269,6 +286,7 @@ class HarfImeService : InputMethodService() {
         if (newSelStart == 0 && newSelEnd == 0) learnPendingIfCleared()
         followEdited()
         channel.invokeMethod("caps", capsMode())
+        pushSelected()
         pushSuggestions()
     }
 
@@ -285,7 +303,7 @@ class HarfImeService : InputMethodService() {
                 else forgetEdited()
             }
             "delete" -> if (selStart > 0 || selStart != selEnd) edit = -1
-            "pick", "pasteClip", "doubleSpace", "swipeDeleteEnd", "undo", "redo" -> forgetEdited()
+            "pick", "pasteClip", "doubleSpace", "swipeDeleteEnd", "undo", "redo", "edit" -> forgetEdited()
         }
         when (method) {
             "pasteClip" -> {
@@ -327,7 +345,12 @@ class HarfImeService : InputMethodService() {
             "pick" -> {
                 lastFix = null
                 val w = args as String
-                if (TextTools.isEmoji(w)) pickEmoji(w) else pick(w)
+                when {
+                    // A result goes right after "=", and is no word to learn.
+                    w == sum -> ic?.commitText(w, 1)
+                    TextTools.isEmoji(w) -> pickEmoji(w)
+                    else -> pick(w)
+                }
                 return capsMode()
             }
             "clips" -> return ClipStore.list(this)
@@ -344,6 +367,7 @@ class HarfImeService : InputMethodService() {
                 return ClipStore.list(this)
             }
             "forget" -> {
+                if (args == sum) return null
                 WordStore.forget(this, args as String)
                 pushSuggestions()
                 return null
@@ -391,6 +415,16 @@ class HarfImeService : InputMethodService() {
                 val m = args as Map<*, *>
                 moveVertical(m["dir"] as Int, m["select"] == true)
                 return null
+            }
+            "edit" -> {
+                val m = args as Map<*, *>
+                if (m["op"] == "paste") {
+                    freshClip = null
+                    pushClip()
+                }
+                lastFix = null
+                editText(m["op"] as String, m["select"] == true)
+                return capsMode()
             }
             "swipeDelete" -> {
                 swipeDelete(args as Int)
@@ -651,8 +685,15 @@ class HarfImeService : InputMethodService() {
      */
     private fun pushSuggestions() {
         pending = null
-        if (!suggestField || !suggestionsOn()) return
+        if (!suggestField) return
         val ic = currentInputConnection ?: return
+        val hadSum = sum != null
+        sum = if (selStart == selEnd && !inAddress(ic)) Calc.result(ic.getTextBeforeCursor(80, 0)?.toString() ?: "", lang() == "tr") else null
+        if (sum != null || hadSum && !suggestionsOn()) {
+            channel.invokeMethod("suggestions", mapOf("words" to listOfNotNull(sum), "fix" to false))
+            return
+        }
+        if (!suggestionsOn()) return
         var words = emptyList<String>()
         var fix = false
         if (selStart == selEnd && !inAddress(ic)) {
@@ -757,12 +798,36 @@ class HarfImeService : InputMethodService() {
         if (select) sendShifted(code) else sendDownUpKeyEvents(code)
     }
 
-    private fun sendShifted(code: Int) {
+    private fun sendShifted(code: Int) = sendKey(code, shift = true)
+
+    private fun sendKey(code: Int, shift: Boolean = false, ctrl: Boolean = false) {
         val ic = currentInputConnection ?: return
         val t = android.os.SystemClock.uptimeMillis()
-        val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        var meta = 0
+        if (ctrl) meta = meta or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        if (shift) meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        // Android's own text boxes select only while the Shift key itself is down; the mark on
+        // the arrow is not enough for them.
+        val hold = shift && code != KeyEvent.KEYCODE_Z
+        if (hold) ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON))
         ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
         ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+        if (hold) ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0, 0))
+    }
+
+    /** The editing panel's keys; the app does the work, as if chosen from its own text menu. */
+    private fun editText(op: String, select: Boolean) {
+        val ic = currentInputConnection ?: return
+        when (op) {
+            "selectAll" -> ic.performContextMenuAction(android.R.id.selectAll)
+            "copy" -> if (selStart != selEnd) ic.performContextMenuAction(android.R.id.copy)
+            "cut" -> if (selStart != selEnd) ic.performContextMenuAction(android.R.id.cut)
+            "paste" -> ic.performContextMenuAction(android.R.id.paste)
+            "lineStart" -> sendKey(KeyEvent.KEYCODE_MOVE_HOME, shift = select)
+            "lineEnd" -> sendKey(KeyEvent.KEYCODE_MOVE_END, shift = select)
+            "textStart" -> sendKey(KeyEvent.KEYCODE_MOVE_HOME, shift = select, ctrl = true)
+            "textEnd" -> sendKey(KeyEvent.KEYCODE_MOVE_END, shift = select, ctrl = true)
+        }
     }
 
     /** Backspace swipe: selects the last [words] words before the cursor; swipeDeleteEnd deletes them. */
@@ -832,14 +897,7 @@ class HarfImeService : InputMethodService() {
      * Undo / redo: Ctrl+Z and Ctrl+Shift+Z, which Android's text fields and browsers understand;
      * the app keeps the history, so this undoes typing, pasting and deleting alike.
      */
-    private fun sendCtrl(code: Int, shift: Boolean) {
-        val ic = currentInputConnection ?: return
-        val t = android.os.SystemClock.uptimeMillis()
-        var meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-        if (shift) meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
-        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
-    }
+    private fun sendCtrl(code: Int, shift: Boolean) = sendKey(code, shift, ctrl = true)
 
     private fun enter() {
         val info = currentInputEditorInfo ?: return

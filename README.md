@@ -4,7 +4,7 @@
 
 <p align="center"><b>A Turkish keyboard for Android with F, Turkish Q and English Q layouts, a trackpad space bar and offline voice typing.</b></p>
 
-<p align="center"><a href="https://github.com/Bayraminadresi/quiet-keys/releases/latest/download/QuietKeys-arm64-v8a.apk"><b>⬇ Download QuietKeys-arm64-v8a.apk</b></a><br>Android 11+ · 16 MB</p>
+<p align="center"><a href="https://github.com/Bayraminadresi/quiet-keys/releases/latest/download/QuietKeys-arm64-v8a.apk"><b>⬇ Download QuietKeys-arm64-v8a.apk</b></a><br>Android 11+ · 17 MB</p>
 
 ---
 
@@ -25,11 +25,16 @@ Pick one in the app, and choose which ones you can switch between: hold **?123**
 - Symbol pages with ₺, a number pad for number and phone fields, and an Enter key that shows Search, Send, Next or Done when the app asks for it.
 - **Word suggestions** in a row above the keys, learned from what you have typed before: completions of the word you are typing, and the word that usually comes next. Tap one to use it, hold it to forget the word. Can be turned off.
   The last word before an app's own send button is learned too, once the field empties.
+- **A large Turkish dictionary** (about 42,000 words, with their everyday endings) fills the suggestions from the first day and knows far more words when correcting.
 - **Autocorrect**: space fixes a word typed without Turkish marks ("cok" → "çok", "gorusuruz" → "görüşürüz") or with one slip ("mrehaba" → "merhaba"). Words you have typed before win. ⌫ right after brings back what you typed. Names in mid-sentence are left alone. Can be turned off.
 - **Emoji**: the smiley at the left of the suggestion strip opens an emoji page with recent emoji and eight categories; matching words ("kalp", "love") also offer an emoji in the strip.
-- **Clipboard history**: the clipboard icon at the right of the strip shows what you copied in the last hour; pin an item to keep it. Stored only on the phone, items Android marks as sensitive (passwords) are skipped. Can be turned off.
+- **Clipboard history**: the clipboard icon at the right of the strip shows what you copied in the last hour; pin an item to keep it. Stored only on the phone, items Android marks as sensitive (passwords) are skipped. Can be turned off. The magnifying glass searches it: type a word and the matching texts appear above the keys.
+- **Editing keys**: hold the clipboard icon (or tap the pencil next to it) for arrows, start and end of the line and the text, select, select all, copy, cut and paste.
+- **Sums**: type `25*4=` and the result appears in the strip, one tap away. + − × ÷, brackets, decimals and percentages work.
 - **Offensive words hidden** (on by default): swear words never show up in suggestions or voice typing and are never learned. What you type by hand is left as you type it. The list is in `android/app/src/main/assets/blocked.txt`.
 - **Text shortcuts**: set "adr" → your address in Settings; typing the shortcut offers the text first in the strip.
+- **Learned words** in Settings: see every word the keyboard learned and how often you typed it, search them, and delete the ones you pick.
+- **Back up and restore**: settings, shortcuts and learned words in one file that you save where you like. The clipboard is not included. Restoring adds the words and shortcuts to the ones on the phone.
 - Light, dark or system theme, a slider for the keyboard height, an optional number row along the top, optional vibration and sound. Settings in English and Turkish.
 
 ## Moving the cursor
@@ -51,6 +56,7 @@ On Android 13 and newer the keyboard records the microphone itself and streams i
 
 - **No internet access.** The app does not have Android's internet permission. It asks only for vibration and, for voice typing, the microphone.
 - **Learning stays on the phone.** Word suggestions keep a list of the words you type and which word tends to follow which, in the app's private storage only (excluded from backups). Never from password fields or fields an app marks as private. Turn suggestions off or clear the learned words in Settings. Nothing you say is kept.
+- **Backups are yours.** A backup is written only when you ask for it, to the place you pick. It holds words you have typed, so keep it somewhere safe.
 - **No account, no ads, no analytics.**
 - **Open source.** Anyone can check that the keyboard does exactly what is described here.
 
@@ -62,4 +68,8 @@ To pass the app on without internet, use **Settings → Share the app → Send t
 
 Quiet Keys was called Harf until version 1.2.0.
 
-License: MIT
+## License
+
+The app and its code: MIT.
+
+The large Turkish word list, `android/app/src/main/assets/words_tr_big.txt`, is adapted from the Turkish 2018 list of [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (made from OpenSubtitles 2018) and is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changes: misspellings, offensive words and most foreign words and names were removed, and names of places and peoples got their capital. `tool/build_big_list.py` makes it; it checks spelling with the Turkish dictionary from [wooorm/dictionaries](https://github.com/wooorm/dictionaries) (MIT), which is not part of the app.

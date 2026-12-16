@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'keyboard_theme.dart';
+import 'panel_tabs.dart';
 
 class ClipItem {
   final int id;
@@ -12,6 +13,130 @@ class ClipItem {
         for (final m in (raw as List? ?? const []).cast<Map>())
           ClipItem((m['id'] as num).toInt(), m['text'] as String, m['pinned'] == true),
       ];
+
+  /// Lower case without Turkish marks, so "sirnak" finds "Şırnak" and "ISPARTA" "Isparta".
+  static String fold(String s) {
+    const marks = {
+      'İ': 'i', 'I': 'i', 'ı': 'i', 'ç': 'c', 'ğ': 'g', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u',
+      'Ç': 'c', 'Ğ': 'g', 'Ö': 'o', 'Ş': 's', 'Ü': 'u',
+    };
+    return s.split('').map((c) => marks[c] ?? c).join().toLowerCase();
+  }
+
+  /// The clips that hold every word of [query], in any order.
+  static List<ClipItem> search(List<ClipItem> clips, String query) {
+    final words = fold(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    return [
+      for (final c in clips)
+        if (words.every(fold(c.text).contains)) c,
+    ];
+  }
+}
+
+/// Clipboard search, above the keys: what is typed, and the copied texts that hold it.
+class ClipSearch extends StatelessWidget {
+  final KeyboardColors colors;
+  final String query;
+  final List<ClipItem> clips;
+  final String Function(String en, String tr) t;
+  final double barHeight;
+  final ValueChanged<ClipItem> onPaste;
+  final VoidCallback onClose;
+  const ClipSearch({
+    super.key,
+    required this.colors,
+    required this.query,
+    required this.clips,
+    required this.t,
+    required this.barHeight,
+    required this.onPaste,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = colors;
+    final found = ClipItem.search(clips, query);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+      child: Column(
+        children: [
+          SizedBox(
+            height: barHeight - 4,
+            child: Container(
+              padding: const EdgeInsets.only(left: 10),
+              decoration: BoxDecoration(
+                color: c.key,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: c.accent, width: 1.5),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.search, size: 19, color: c.accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: query.isEmpty
+                        ? Text(t('Search the clipboard', 'Panoda ara'),
+                            maxLines: 1, style: TextStyle(color: c.subtle, fontSize: 15))
+                        // The end is what is being typed: keep it in view.
+                        : Align(
+                            alignment: Alignment.centerLeft,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              reverse: true,
+                              child: Text(query, style: TextStyle(color: c.text, fontSize: 15)),
+                            ),
+                          ),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: t('Close search', 'Aramayı kapat'),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onClose,
+                      child: SizedBox(width: 44, height: double.infinity, child: Icon(Icons.close, size: 19, color: c.subtle)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: found.isEmpty
+                ? Center(child: Text(t('Nothing found', 'Eşleşen metin yok'), style: TextStyle(color: c.subtle, fontSize: 14)))
+                : ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: found.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (_, i) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onPaste(found[i]),
+                      child: Container(
+                        width: 170,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: c.key,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [BoxShadow(color: c.shadow, offset: const Offset(0, 1))],
+                        ),
+                        child: LayoutBuilder(
+                          builder: (_, box) => Text(
+                            found[i].text.replaceAll(RegExp(r'\s+'), ' '),
+                            maxLines: box.maxHeight < 36 ? 1 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: c.text, fontSize: 13.5, height: 1.25),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Clipboard history: tap a card to paste it, pin to keep it, × to remove it.
@@ -25,6 +150,8 @@ class ClipPanel extends StatelessWidget {
   final ValueChanged<ClipItem> onRemove;
   final VoidCallback onClear;
   final VoidCallback onBack;
+  final VoidCallback onEdit;
+  final VoidCallback onSearch;
   final double bottomInset;
 
   const ClipPanel({
@@ -38,6 +165,8 @@ class ClipPanel extends StatelessWidget {
     required this.onRemove,
     required this.onClear,
     required this.onBack,
+    required this.onEdit,
+    required this.onSearch,
     this.bottomInset = 0,
   });
 
@@ -55,43 +184,24 @@ class ClipPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              // Two tabs: the page you are on (Clipboard) is the one in the box; ABC goes back.
-              Container(
-                height: 36,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: c.special, borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onBack,
-                      child: Container(
-                        width: 52,
-                        alignment: Alignment.center,
-                        child: Text('ABC', style: TextStyle(color: c.subtle, fontSize: 14, fontWeight: FontWeight.w600)),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: c.key,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: c.accent, width: 1.5),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.content_paste, size: 16, color: c.accent),
-                          const SizedBox(width: 6),
-                          Text(t('Clipboard', 'Pano'),
-                              style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w600)),
-                        ],
-                      ),
-                    ),
-                  ],
+              Expanded(
+                // Shrinks rather than overflows with a large system font.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: PanelTabs(colors: c, t: t, current: PanelTab.clips, onLetters: onBack, onClips: () {}, onEdit: onEdit),
                 ),
               ),
-              const Spacer(),
+              if (clips.length > 1)
+                Semantics(
+                  button: true,
+                  label: t('Search', 'Ara'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onSearch,
+                    child: SizedBox(width: 42, height: 36, child: Icon(Icons.search, size: 22, color: c.accent)),
+                  ),
+                ),
               if (clips.any((e) => !e.pinned))
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,

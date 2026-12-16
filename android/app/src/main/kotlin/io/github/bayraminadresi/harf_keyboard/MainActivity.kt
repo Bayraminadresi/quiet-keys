@@ -26,6 +26,19 @@ class MainActivity : FlutterActivity() {
                     result.success(KeyboardPrefs.toMap(this, prefs))
                 }
                 "learnedCount" -> result.success(WordStore.size(this))
+                "learnedList" -> result.success(WordStore.list(this).map { listOf(it.first, it.second) })
+                "forgetLearned" -> {
+                    WordStore.forget(this, call.argument<List<String>>("words") ?: emptyList())
+                    result.success(null)
+                }
+                "backup" -> pickFile(
+                    result,
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                        .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
+                    BACKUP,
+                )
+                // File managers disagree on the type of a .json file, so any file can be picked; it is checked.
+                "restore" -> pickFile(result, Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), RESTORE)
                 "exportLearned" -> result.success(exportLearned())
                 "clearLearned" -> {
                     WordStore.clear(this)
@@ -77,6 +90,61 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private var pendingFile: MethodChannel.Result? = null
+
+    /** Android's own file screen: the person chooses the place, so no storage permission is needed. */
+    private fun pickFile(result: MethodChannel.Result, intent: Intent, code: Int) {
+        pendingFile?.success(mapOf("status" to "cancelled"))
+        pendingFile = result
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), code)
+        } catch (_: android.content.ActivityNotFoundException) {
+            pendingFile = null
+            result.success(mapOf("status" to "failed"))
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != BACKUP && requestCode != RESTORE) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pendingFile
+        pendingFile = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result?.success(mapOf("status" to "cancelled"))
+            return
+        }
+        Thread {
+            val answer: Map<String, Any> = runCatching {
+                if (requestCode == BACKUP) {
+                    val text = Backup.write(this)
+                    // "wt": a longer file that was there before leaves no tail behind.
+                    contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                    mapOf("status" to "ok")
+                } else {
+                    val bytes = contentResolver.openInputStream(uri)!!.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            if (out.size() > MAX_BACKUP) return@runCatching mapOf("status" to "invalid")
+                        }
+                        out.toByteArray()
+                    }
+                    Backup.read(this, String(bytes))?.plus("status" to "ok") ?: mapOf("status" to "invalid")
+                }
+            }.getOrDefault(mapOf("status" to "failed"))
+            runOnUiThread { result?.success(answer) }
+        }.start()
     }
 
     private var pendingMic: MethodChannel.Result? = null
@@ -140,6 +208,9 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         const val EXTRA_VOICE_SETUP = "voiceSetup"
+        private const val BACKUP = 21
+        private const val RESTORE = 22
+        private const val MAX_BACKUP = 30 * 1024 * 1024
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

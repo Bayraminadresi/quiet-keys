@@ -1,6 +1,7 @@
 package io.github.bayraminadresi.harf_keyboard
 
 import android.content.Context
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -30,15 +31,11 @@ object WordStore {
 
     private var loaded = false
 
-    /** Built-in common words per language ("tr", "en"), most frequent first; read from assets once. */
-    private val dictionaries = HashMap<String, List<String>>()
+    /** The built-in words per language ("tr", "en"); filled by [warm], never read on the keys' thread. */
+    @Volatile private var dicts: Map<String, Dict> = emptyMap()
 
-    private fun dictionary(context: Context, lang: String): List<String> = dictionaries.getOrPut(lang) {
-        runCatching {
-            context.assets.open("words_$lang.txt").bufferedReader().readLines()
-                .map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { lower(it) }
-        }.getOrDefault(emptyList())
-    }
+    private fun dict(lang: String): Dict = dicts[lang] ?: Dict.EMPTY
+
     private var unsaved = 0
 
     fun lower(s: String): String = s.lowercase(TR)
@@ -71,16 +68,18 @@ object WordStore {
     private var generation = 0
 
     /**
-     * Reads everything typing needs (learned words, both word lists) ahead of time, off the
+     * Reads everything typing needs (learned words, the word lists) ahead of time, off the
      * keys' thread: the first key after the phone starts would otherwise wait for it.
      */
-    @Synchronized
     fun warm(context: Context) {
-        load(context)
-        forgetListed(context)
-        for (lang in listOf("tr", "en")) dict(context, lang).rank.keys.forEach { k -> folded.getOrPut(k) { fold(k) } }
-        for (k in counts.keys) folded.getOrPut(k) { fold(k) }
-        learnedByFold()
+        synchronized(this) {
+            load(context)
+            forgetListed(context)
+            for (k in counts.keys) folded.getOrPut(k) { fold(k) }
+            learnedByFold()
+        }
+        // Without the lock: it takes a moment, and typing must not wait for it.
+        if (dicts.isEmpty()) dicts = listOf("tr", "en").associateWith { Dict.load(context, it) }
     }
 
     @Synchronized
@@ -140,6 +139,63 @@ object WordStore {
             .joinToString("") { "${forms[it.key] ?: it.key}\t${it.value}\n" }
     }
 
+    /** Every learned word as the person writes it, with how often it was typed; most used first. */
+    @Synchronized
+    fun list(context: Context): List<Pair<String, Int>> {
+        load(context)
+        return counts.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { (forms[it.key] ?: it.key) to it.value }
+    }
+
+    /** Everything learned, for a backup file. */
+    @Synchronized
+    fun toJson(context: Context): JSONObject {
+        load(context)
+        val n = JSONObject()
+        for ((a, m) in next) n.put(a, JSONObject(m as Map<*, *>))
+        return JSONObject().put("counts", JSONObject(counts as Map<*, *>)).put("forms", JSONObject(forms as Map<*, *>)).put("next", n)
+    }
+
+    /**
+     * Adds the words of a backup to the ones on this phone; a word in both keeps the higher
+     * count, so restoring the same file twice changes nothing. Returns how many words were new.
+     */
+    @Synchronized
+    fun addJson(context: Context, o: JSONObject): Int {
+        load(context)
+        val before = counts.size
+        fun ok(w: String) = isWord(w) && w == lower(w) && !Blocklist.isBlocked(w)
+        val c = o.optJSONObject("counts") ?: JSONObject()
+        for (k in c.keys()) {
+            val v = c.optInt(k)
+            if (v > 0 && ok(k)) counts[k] = maxOf(counts[k] ?: 0, minOf(v, 1_000_000))
+        }
+        val f = o.optJSONObject("forms") ?: JSONObject()
+        for (k in f.keys()) {
+            val v = f.optString(k)
+            if (k in counts && lower(v) == k) forms.putIfAbsent(k, v)
+        }
+        val n = o.optJSONObject("next") ?: JSONObject()
+        for (a in n.keys()) {
+            if (a !in counts) continue
+            val m = n.optJSONObject(a) ?: continue
+            val mine = next.getOrPut(a) { HashMap() }
+            for (b in m.keys()) {
+                val v = m.optInt(b)
+                if (v > 0 && b in counts) mine[b] = maxOf(mine[b] ?: 0, minOf(v, 1_000_000))
+            }
+            while (mine.size > MAX_NEXT) mine.remove(mine.minByOrNull { it.value }!!.key)
+        }
+        if (counts.size > MAX_WORDS) prune()
+        for (k in counts.keys) folded.getOrPut(k) { fold(k) }
+        learnedFold = null
+        val added = maxOf(0, counts.size - before)
+        unsaved++
+        save(context)
+        return added
+    }
+
     @Synchronized
     fun size(context: Context): Int {
         load(context)
@@ -165,32 +221,27 @@ object WordStore {
     private fun forgetListed(context: Context) {
         val f = File(context.getExternalFilesDir(null) ?: return, "forget.txt")
         if (!f.exists()) return
-        runCatching {
-            val gone = f.readLines().map { lower(it.trim()) }.filter { it.isNotEmpty() }.toHashSet()
-            counts.keys.removeAll(gone)
-            forms.keys.removeAll(gone)
-            next.keys.removeAll(gone)
-            for (m in next.values) m.keys.removeAll(gone)
-            gone.forEach { folded.remove(it) }
-            learnedFold = null
-            unsaved++
-            save(context)
-        }
+        runCatching { forget(context, f.readLines()) }
         f.delete()
     }
 
-    /** Forgets one word (long press on a suggestion). */
+    /** Forgets all of [words]. */
     @Synchronized
-    fun forget(context: Context, word: String) {
-        val k = lower(word)
-        counts.remove(k)
-        forms.remove(k)
+    fun forget(context: Context, words: Collection<String>) {
+        load(context)
+        val gone = words.map { lower(it.trim()) }.filter { it.isNotEmpty() }.toHashSet()
+        counts.keys.removeAll(gone)
+        forms.keys.removeAll(gone)
+        next.keys.removeAll(gone)
+        for (m in next.values) m.keys.removeAll(gone)
+        gone.forEach { folded.remove(it) }
         learnedFold = null
-        next.remove(k)
-        for (m in next.values) m.remove(k)
         unsaved++
         save(context)
     }
+
+    /** Forgets one word (long press on a suggestion). */
+    fun forget(context: Context, word: String) = forget(context, listOf(word))
 
     /**
      * Learns [word], typed after [prev] (null at the start of a sentence or after punctuation).
@@ -235,15 +286,12 @@ object WordStore {
         val out = ArrayList(learned)
         val seen = learned.map { lower(it) }.toHashSet()
         val p = lower(prefix)
-        val fp = fold(p)
         for (l in listOf(lang, if (lang == "tr") "en" else "tr")) {
-            for (w in dictionary(context, l)) {
-                if (out.size >= n) return out
-                val k = lower(w)
-                if (k in seen || !continues(k, p, fp) || Blocklist.isBlocked(k)) continue
-                seen += k
+            for (w in dict(l).complete(p, n - out.size, seen)) {
+                seen += lower(w)
                 out += w
             }
+            if (out.size >= n) return out
             // With nothing typed, common words of the keyboard's own language only.
             if (p.isEmpty()) break
         }
@@ -267,24 +315,6 @@ object WordStore {
 
     // ------------------------------------------------------------ autocorrect
 
-    /** Built-in words of a language: lower case → rank (0 = most common) and → how it is written. */
-    private class Dict(val rank: HashMap<String, Int>, val shown: HashMap<String, String>, val byFold: HashMap<String, String>)
-
-    private val dicts = HashMap<String, Dict>()
-
-    private fun dict(context: Context, lang: String): Dict = dicts.getOrPut(lang) {
-        val rank = HashMap<String, Int>()
-        val shown = HashMap<String, String>()
-        val byFold = HashMap<String, String>()
-        dictionary(context, lang).forEachIndexed { i, w ->
-            val k = lower(w)
-            rank.putIfAbsent(k, i)
-            shown.putIfAbsent(k, w)
-            byFold.putIfAbsent(fold(k), k)
-        }
-        Dict(rank, shown, byFold)
-    }
-
     /** Learned words by their unmarked spelling, most typed first; rebuilt after learning. */
     private var learnedFold: HashMap<String, String>? = null
 
@@ -298,8 +328,14 @@ object WordStore {
     fun isKnown(context: Context, word: String): Boolean {
         load(context)
         val k = lower(word)
-        return counts.containsKey(k) || dict(context, "tr").rank.containsKey(k) || dict(context, "en").rank.containsKey(k)
+        return counts.containsKey(k) || k in dict("tr").rank || k in dict("en").rank
     }
+
+    /** Slips are corrected towards this many of the most used words. */
+    private const val FIX_RANK = 8_000
+
+    /** A stem before a suffix must be among this many of the most used words. */
+    private const val STEM_RANK = 8_000
 
     private const val LETTERS = "abcçdefgğhıijklmnoöprsştuüvyzqwx"
 
@@ -327,15 +363,15 @@ object WordStore {
     fun correction(context: Context, word: String, lang: String): String? {
         load(context)
         val k = lower(word)
-        if (k.length < 2 || !isWord(k) || isKnown(context, k)) return null
+        // Until the lists are read every word looks unknown: correct nothing yet.
+        if (dict(lang) === Dict.EMPTY || k.length < 2 || !isWord(k) || isKnown(context, k)) return null
         val other = if (lang == "tr") "en" else "tr"
         val f = fold(k)
         learnedByFold()[f]?.takeIf { !Blocklist.isBlocked(it) }?.let { return forms[it] ?: it }
-        dict(context, lang).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
-        if (lang == "tr") dict(context, other).let { d -> d.byFold[f]?.let { return d.shown[it] ?: it } }
+        dict(lang).byFold[f]?.let { return dict(lang).words[it] }
+        if (lang == "tr") dict(other).byFold[f]?.let { return dict(other).words[it] }
         if (k.length < 4) return null
-        val main = dict(context, lang)
-        val second = dict(context, other)
+        val main = dict(lang)
         // A known Turkish word with a suffix ("arabam", "evdeki") is not a slip: the lists
         // only hold base forms, so leave it as typed.
         if (lang == "tr" && hasKnownStem(k, main)) return null
@@ -346,10 +382,13 @@ object WordStore {
             if (c.isEmpty() || fold(c.substring(0, 1)) != f.substring(0, 1) || Blocklist.isBlocked(c)) continue
             // Cutting or adding an ending ("evden" → "evde") changes the meaning, not a slip.
             if (k.startsWith(c) || c.startsWith(k)) continue
+            // So does another last letter: "geleceğin" is not "geleceğim".
+            if (c.length == k.length && c.startsWith(k.dropLast(1))) continue
             // Slips are fixed within the typing language only ("evden" must not become "even").
             val score = when {
                 counts.containsKey(c) -> 1_000_000 + (counts[c] ?: 0)
-                main.rank.containsKey(c) -> 500_000 - main.rank[c]!!
+                // Only towards words in common use: a rare one is seldom what was meant.
+                (main.rank[c] ?: Int.MAX_VALUE) < FIX_RANK -> 500_000 - main.rank[c]!!
                 else -> continue
             }
             if (score > bestScore) {
@@ -357,7 +396,7 @@ object WordStore {
                 best = c
             }
         }
-        return best?.let { forms[it] ?: main.shown[it] ?: second.shown[it] ?: it }
+        return best?.let { forms[it] ?: main.shown(it) }
     }
 
     private val SUFFIXES = ("m n e a i ı u ü de da te ta den dan ten tan ler lar im ım um üm in ın un ün " +
@@ -369,7 +408,7 @@ object WordStore {
     private fun hasKnownStem(k: String, main: Dict): Boolean {
         for (i in 3 until k.length) {
             val stem = k.substring(0, i)
-            if (k.substring(i) in SUFFIXES && (counts.containsKey(stem) || main.rank.containsKey(stem))) return true
+            if (k.substring(i) in SUFFIXES && (counts.containsKey(stem) || (main.rank[stem] ?: Int.MAX_VALUE) < STEM_RANK)) return true
         }
         return false
     }
@@ -383,7 +422,7 @@ object WordStore {
         load(context)
         val k = lower(word)
         if (k.length < 2 || !isWord(k)) return emptyList()
-        val main = dict(context, lang)
+        val main = dict(lang)
         val scored = ArrayList<Pair<String, Int>>()
         for (c in edits1(k)) {
             if (c == k || c.length < 2 || Blocklist.isBlocked(c)) continue
@@ -394,7 +433,7 @@ object WordStore {
             }
             scored += c to score
         }
-        return scored.sortedByDescending { it.second }.take(n).map { (c, _) -> forms[c] ?: main.shown[c] ?: c }
+        return scored.sortedByDescending { it.second }.take(n).map { (c, _) -> forms[c] ?: main.shown(c) }
     }
 
     /** Letters, with an apostrophe inside for Turkish suffixes ("Ali'nin"); 2 to 32 long. */
