@@ -107,6 +107,12 @@ class _IntroPageState extends State<IntroPage> {
           text: S.tourPrivacyText,
         ),
         TourPageData(
+          panel: scheme.primaryContainer,
+          art: _GlideArt(layout: _layout),
+          title: S.tourGlideTitle,
+          text: S.tourGlideText,
+        ),
+        TourPageData(
           panel: scheme.secondaryContainer,
           art: const _LearnArt(),
           title: S.tourLearnTitle,
@@ -125,10 +131,32 @@ class _IntroPageState extends State<IntroPage> {
           text: S.tourDeleteText,
         ),
         TourPageData(
+          panel: scheme.primaryContainer,
+          art: const _CaseArt(),
+          title: S.tourCaseTitle,
+          text: S.tourCaseText,
+        ),
+        TourPageData(
           panel: scheme.tertiaryContainer,
           art: const _VoiceArt(),
           title: S.tourVoiceTitle,
           text: S.tourVoiceText,
+        ),
+        TourPageData(
+          panel: scheme.secondaryContainer,
+          art: TourPrivacyArt(
+            icon: Icons.auto_awesome_outlined,
+            chips: [
+              (Icons.spellcheck, S.chipSpell),
+              (Icons.calculate_outlined, S.chipSums),
+              (Icons.content_paste, S.chipClipboard),
+              (Icons.vertical_split_outlined, S.chipSplit),
+              (Icons.palette_outlined, S.chipThemes),
+              (Icons.save_alt, S.chipBackup),
+            ],
+          ),
+          title: S.tourMoreTitle,
+          text: S.tourMoreText,
         ),
       ],
     );
@@ -426,6 +454,163 @@ Widget _fieldAndKeyboard(Widget field, Widget keyboard) => Column(
 
 // ---------------------------------------------------------------------------
 // Pages.
+
+/// The finger slides over the letters of a word without lifting; a line follows it, and
+/// when it lifts the whole word is written.
+class _GlideArt extends StatelessWidget {
+  final KbLayout layout;
+  const _GlideArt({required this.layout});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = switch (layout) { KbLayout.f => _fRows, KbLayout.trq => _trqRows, KbLayout.q => _qRows };
+    final word = layout == KbLayout.q ? 'hello' : 'merhaba';
+    // Middle of each letter's key, as the mini keyboard lays them out (24 units a row).
+    Offset centre(String ch) {
+      for (var r = 0; r < 3; r++) {
+        final letters = rows[r].split(' ');
+        final i = letters.indexOf(ch);
+        if (i < 0) continue;
+        final edges = r == 2;
+        final spare = math.max(0, 12 - letters.length - (edges ? 3 : 0));
+        final before = (edges ? 3 : 0) + spare + 2 * i + 1;
+        return _kbPoint(before / 24, r + 0.5);
+      }
+      return Offset.zero;
+    }
+    final points = [for (final ch in word.split('')) centre(ch)];
+    Offset along(double f) {
+      final x = f * (points.length - 1);
+      final i = x.floor().clamp(0, points.length - 2);
+      return Offset.lerp(points[i], points[i + 1], Curves.easeInOut.transform((x - i).clamp(0.0, 1.0)))!;
+    }
+    return _Loop(
+      period: const Duration(milliseconds: 5200),
+      builder: (context, t) {
+        final c = _kbColors(context);
+        final f = _seg(t, 0.14, 0.62);
+        final down = t > 0.12 && t < 0.64;
+        final written = t > 0.66;
+        final trail = [for (var k = 0; k <= 60; k++) along(f * k / 60)];
+        final shown = word[0].toUpperCase() + word.substring(1);
+        return _fieldAndKeyboard(
+          _Field(Row(children: [Text(written ? '$shown ' : ''), _caret(context, t)])),
+          _MiniKeyboard(
+            rows: rows,
+            overlay: Stack(
+              children: [
+                if (down || t < 0.72)
+                  Positioned.fill(
+                    child: Opacity(
+                      opacity: 1 - _seg(t, 0.64, 0.72),
+                      child: CustomPaint(painter: _TrailPainter(f > 0 ? trail : const [], c.accent)),
+                    ),
+                  ),
+                _Finger(along(f), opacity: _seg(t, 0.06, 0.12) - _seg(t, 0.64, 0.7), press: down ? 1 : 0),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TrailPainter extends CustomPainter {
+  final List<Offset> points;
+  final Color color;
+  _TrailPainter(this.points, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.75)
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawPath(Path()..addPolygon(points, false), paint);
+  }
+
+  @override
+  bool shouldRepaint(_TrailPainter old) => true;
+}
+
+/// Selected words and the TT button in the strip: small letters, First Letters, CAPITALS.
+class _CaseArt extends StatelessWidget {
+  const _CaseArt();
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = S.lang == 'tr';
+    final forms = tr
+        ? const ['iyi akşamlar', 'İyi Akşamlar', 'İYİ AKŞAMLAR']
+        : const ['good evening', 'Good Evening', 'GOOD EVENING'];
+    return _Loop(
+      period: const Duration(milliseconds: 6000),
+      builder: (context, t) {
+        final c = _kbColors(context);
+        final taps = [0.3, 0.55, 0.8];
+        final n = taps.where((x) => t > x).length;
+        final text = forms[n % 3];
+        final tapping = taps.any((x) => t > x - 0.05 && t < x);
+        // The strip as the keyboard draws it: emoji, undo, TT, redo and the clipboard.
+        Widget icon(IconData i, {bool on = false}) => Container(
+          width: 26,
+          height: 22,
+          decoration: BoxDecoration(
+            color: on ? c.pressedTint.withValues(alpha: 0.35) : null,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Icon(i, size: 15, color: c.subtle),
+        );
+        final ttAt = Offset(_kbW - 6 - 26 * 2.5, 15);
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _Field(Text(text, style: TextStyle(backgroundColor: harfAccent.withValues(alpha: 0.28)))),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: _kbW,
+              height: 30 + _kbH,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Column(
+                    children: [
+                      Container(
+                        width: _kbW,
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: c.background,
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                        ),
+                        child: Row(
+                          children: [
+                            icon(Icons.emoji_emotions_outlined),
+                            icon(Icons.undo),
+                            const Spacer(),
+                            icon(Icons.text_fields, on: tapping),
+                            icon(Icons.redo),
+                            icon(Icons.content_paste),
+                          ],
+                        ),
+                      ),
+                      Transform.translate(offset: const Offset(0, -6), child: const _MiniKeyboard()),
+                    ],
+                  ),
+                  _Finger(ttAt, opacity: _seg(t, 0.16, 0.22) - _seg(t, 0.86, 0.92), press: tapping ? 1 : 0),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 class _WelcomeArt extends StatelessWidget {
   const _WelcomeArt();

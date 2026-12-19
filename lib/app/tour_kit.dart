@@ -105,19 +105,32 @@ class _TourScaffoldState extends State<TourScaffold> {
               padding: const EdgeInsets.fromLTRB(28, 8, 20, 20),
               child: Row(
                 children: [
-                  for (var i = 0; i < count; i++)
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      margin: const EdgeInsets.only(right: 5),
-                      width: i == _index ? 22 : 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: i == _index
-                            ? scheme.primary
-                            : scheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(4),
+                  // Many pages: the dots shrink rather than push the button off the screen.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < count; i++)
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              margin: const EdgeInsets.only(right: 5),
+                              width: i == _index ? 22 : 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: i == _index
+                                    ? scheme.primary
+                                    : scheme.outlineVariant,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 16),
                   const Spacer(),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
@@ -246,7 +259,9 @@ class TourLanguageChoice<T> extends StatelessWidget {
                       // With three choices the circle is left out so the names fit.
                       if (options.length < 3) ...[
                         Icon(
-                          v == value ? Icons.check_circle : Icons.circle_outlined,
+                          v == value
+                              ? Icons.check_circle
+                              : Icons.circle_outlined,
                           size: 20,
                           color: v == value
                               ? scheme.primary

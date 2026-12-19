@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.25.0';
+  static const appVersion = '1.25.1';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -297,6 +297,29 @@ class S {
     'Speak while holding; lift your finger to insert the words, slide up to cancel. The speech is turned into text on the phone.',
     'Basılı tutarken konuş; parmağını kaldırınca metin eklenir, iptal için yukarı kaydır. Ses telefonun içinde metne çevrilir.',
   );
+  static String get tourGlideTitle =>
+      _t('Slide over the letters', 'Harflerin üstünden kaydır');
+  static String get tourGlideText => _t(
+    'Draw a word without lifting your finger. Other words it could be appear in the strip; ⌫ takes the word back.',
+    'Parmağını kaldırmadan kelimeyi çiz. Olabilecek diğer kelimeler şeritte çıkar; ⌫ kelimeyi geri alır.',
+  );
+  static String get tourCaseTitle =>
+      _t('Select, copy, change the capitals', 'Seç, kopyala, harfleri çevir');
+  static String get tourCaseText => _t(
+    'Select text and tap TT for small letters, First Letters or CAPITALS. Hold the clipboard icon for arrows, select, copy, cut and paste keys.',
+    'Metni seçip TT simgesine dokun: küçük harf, İlk Harfler Büyük ya da BÜYÜK HARF. Pano simgesine basılı tutunca ok, seç, kopyala, kes ve yapıştır tuşları gelir.',
+  );
+  static String get tourMoreTitle => _t('And more', 'Daha fazlası');
+  static String get tourMoreText => _t(
+    'Red lines under typos without a box over them, sums like 25*4=, a searchable clipboard, a split keyboard, eight themes and a backup of your words. All in Settings.',
+    'Kutu açmayan yazım denetimi, 25*4= gibi hesaplar, aranabilen pano, bölünmüş klavye, sekiz tema ve kelimelerinin yedeği. Hepsi Ayarlar\'da.',
+  );
+  static String get chipSpell => _t('Spell check', 'Yazım denetimi');
+  static String get chipSums => _t('25×4 = 100', '25×4 = 100');
+  static String get chipClipboard => _t('Clipboard', 'Pano');
+  static String get chipSplit => _t('Split keyboard', 'Bölünmüş klavye');
+  static String get chipThemes => _t('8 themes', '8 tema');
+  static String get chipBackup => _t('Backup', 'Yedekleme');
   static String get tourLearnTitle =>
       _t('It learns your words', 'Kelimelerini öğrenir');
   static String get tourLearnText => _t(
