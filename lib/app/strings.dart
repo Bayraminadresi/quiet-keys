@@ -13,7 +13,7 @@ class S {
   }
 
   static const appName = 'Quiet Keys';
-  static const appVersion = '1.25.1';
+  static const appVersion = '1.26.0';
   static const license = 'MIT';
 
   static String get tagline =>
@@ -43,50 +43,23 @@ class S {
 
   static String get typing => _t('Typing', 'Yazma');
   static String get numberRow => _t('Number row', 'Sayı satırı');
-  static String get numberRowBody => _t(
-    'Digits 1 to 0 along the top of the keyboard. When off, hold a top-row key for a digit.',
-    'Klavyenin en üstünde 1–0 rakamları. Kapalıyken rakam için üst sıradaki harfe basılı tut.',
-  );
   static String get autoCaps => _t('Auto capitals', 'Otomatik büyük harf');
-  static String get autoCapsBody => _t(
-    'Capital letter at the start of a sentence.',
-    'Cümle başında büyük harf.',
-  );
   static String get doubleSpace =>
       _t('Double-space full stop', 'Çift boşlukla nokta');
-  static String get doubleSpaceBody =>
-      _t('Two spaces type ". "', 'İki boşluk ". " yazar');
 
   static String get feedback => _t('Key press', 'Tuşa basınca');
   static String get vibrate => _t('Vibrate', 'Titreşim');
   static String get sound => _t('Sound', 'Ses');
   static String get glide => _t('Glide typing', 'Kaydırarak yazma');
-  static String get glideBody => _t(
-    'Slide your finger over the letters of a word without lifting it. Other words it could be appear in the strip; ⌫ takes the word back.',
-    'Parmağını kaldırmadan kelimenin harflerinin üstünden geçir. Olabilecek diğer kelimeler şeritte çıkar; ⌫ kelimeyi geri alır.',
-  );
   static String get spell => _t('Red line under typos', 'Yanlış kelimenin altındaki kırmızı çizgi');
-  static String get spellOurs => _t(
-    'Drawn by Quiet Keys: tapping the word opens no box, so you can fix it yourself.',
-    'Quiet Keys çiziyor: kelimeye dokununca pencere açılmaz, kendin düzeltirsin.',
-  );
-  static String get spellOther => _t(
-    'Drawn by another app, which opens a box when you tap the word. To stop that, tap here and choose Quiet Keys as the spell checker.',
-    'Başka bir uygulama çiziyor ve kelimeye dokununca pencere açılıyor. Açılmasın diye buraya dokun, yazım denetleyici olarak Quiet Keys\'i seç.',
-  );
-  static String get spellOff => _t(
-    'Off in Android\'s settings. Tap to open them.',
-    'Android ayarlarında kapalı. Açmak için dokun.',
-  );
+  static String get spellOurs => _t('Quiet Keys draws it, no box opens', 'Quiet Keys çiziyor, pencere açılmaz');
+  static String get spellOther => _t('Another app draws it and opens a box. Tap to choose Quiet Keys', "Başka uygulama çiziyor, pencere açıyor. Quiet Keys'i seçmek için dokun");
+  static String get spellOff => _t('Off. Tap to turn it on', 'Kapalı. Açmak için dokun');
   static String get split => _t('Split keyboard', 'Bölünmüş klavye');
   static String get splitOff => _t('Off', 'Kapalı');
   static String get splitSideways => _t('Sideways', 'Yan tutunca');
   static String get splitAlways => _t('Always', 'Her zaman');
   static String get deleteDust => _t('Dust when deleting', 'Silerken toz efekti');
-  static String get deleteDustBody => _t(
-    'Deleted letters crumble into little grains above the keys.',
-    'Silinen harfler tuşların üstünde küçük parçalara ayrılıp savrulur.',
-  );
   static String get vibrateStyle => _t('Vibration feel', 'Titreşim hissi');
   static String get vibrateLight => _t('Light', 'Hafif');
   static String get vibrateClick => _t('Click', 'Tık');
@@ -94,18 +67,10 @@ class S {
   static String get vibrateCrisp => _t('Crisp', 'Keskin');
   static String get vibrateStrength => _t('Strength', 'Yoğunluk');
   static String get vibrateLength => _t('Fullness (length)', 'Doygunluk (süre)');
-  static String get vibrateCustomBody => _t(
-    'Moving a slider switches to your own feel and plays it. Longer feels fuller; shorter and stronger feels crisper. Pick a feel above to go back.',
-    'Kaydırıcıyı oynatınca kendi hissine geçer ve çalar. Uzun olan daha dolgun, kısa ve güçlü olan daha keskin hissettirir. Üstten bir his seçerek geri dönersin.',
-  );
 
   static String get look => _t('Appearance', 'Görünüm');
   static String get theme => _t('Light or dark', 'Açık veya koyu');
   static String get colorTheme => _t('Colour theme', 'Renk teması');
-  static String get colorThemeBody => _t(
-    'Each theme has its own light and dark version; the one above decides which is used.',
-    'Her temanın kendi açık ve koyu hâli var; hangisinin kullanılacağını üstteki seçim belirler.',
-  );
   static String get themeSystem => _t('System', 'Sistem');
   static String get themeLight => _t('Light', 'Açık');
   static String get themeDark => _t('Dark', 'Koyu');
@@ -116,10 +81,6 @@ class S {
   static String get taller => _t('Taller', 'Daha yüksek');
   static String get reset => _t('Reset', 'Sıfırla');
   static String get suggest => _t('Word suggestions', 'Kelime önerileri');
-  static String get suggestBody => _t(
-    'A row above the keys suggests words from what you have typed before. Learned only on this phone, never in password fields.',
-    'Tuşların üstündeki satır, daha önce yazdıklarından kelime önerir. Yalnız bu telefonda öğrenilir; şifre alanlarında asla.',
-  );
   static String get clearLearned => _t('Learned words', 'Öğrenilen kelimeler');
   static String get learnedBody => _t(
     'Words the keyboard learned from your typing, most used first. Tick the ones it should forget.',
@@ -139,10 +100,7 @@ class S {
   static String deletedWords(int n) => _t(n == 1 ? '1 word deleted' : '$n words deleted', '$n kelime silindi');
   static String get clearAll => _t('Delete all words', 'Bütün kelimeleri sil');
   static String get backup => _t('Back up and restore', 'Yedekle ve geri yükle');
-  static String get backupBody => _t(
-    'Settings, shortcuts and learned words in one file. It holds words you have typed, so keep it somewhere safe. Restoring sets the settings as in the file and adds its shortcuts and words to yours.',
-    'Ayarlar, kısayollar ve öğrenilen kelimeler tek dosyada. Dosyada yazdığın kelimeler bulunur, güvenli bir yerde sakla. Geri yükleyince ayarlar dosyadaki gibi olur; kısayollar ve kelimeler buradakilere eklenir.',
-  );
+  static String get backupBody => _t('Settings, shortcuts and learned words in one file', 'Ayarlar, kısayollar ve öğrenilen kelimeler tek dosyada');
   static String get backupMake => _t('Back up', 'Yedekle');
   static String get backupRestore => _t('Restore', 'Geri yükle');
   static String get backupDone => _t('Backup saved', 'Yedek kaydedildi');
@@ -164,20 +122,11 @@ class S {
   static String get clear => _t('Clear', 'Sil');
   static String get save => _t('Save', 'Kaydet');
   static String get autocorrect => _t('Autocorrect', 'Otomatik düzeltme');
-  static String get autocorrectBody => _t(
-    'Space fixes a mistyped word ("cok" → "çok", "mrehaba" → "merhaba"). Press ⌫ right after to undo it.',
-    'Boşluk, yanlış yazılan kelimeyi düzeltir ("cok" → "çok", "mrehaba" → "merhaba"). Hemen ardından ⌫ geri alır.',
-  );
+  static String get autocorrectBody => _t('"cok" → "çok"; ⌫ right after undoes it', '"cok" → "çok"; hemen ardından ⌫ geri alır');
   static String get filterOffensive => _t('Hide offensive words', 'Ayıp kelimeleri gizle');
-  static String get filterOffensiveBody => _t(
-    'Swear words never show up in suggestions or voice typing, and are not learned. What you type by hand stays as you type it.',
-    'Küfürler önerilerde ve sesle yazmada hiç çıkmaz, öğrenilmez. Elle yazdığın her şey yazdığın gibi kalır.',
-  );
+  static String get filterOffensiveBody => _t('In suggestions and voice typing', 'Önerilerde ve sesle yazmada');
   static String get clipHistory => _t('Clipboard history', 'Pano geçmişi');
-  static String get clipHistoryBody => _t(
-    'What you copy stays for an hour, pinned items until you remove them. Kept only on this phone; passwords are skipped.',
-    'Kopyaladıkların bir saat, sabitlediklerin sen silene kadar durur. Yalnız bu telefonda tutulur; şifreler alınmaz.',
-  );
+  static String get clipHistoryBody => _t('Kept for an hour; never passwords', 'Bir saat durur; şifreler alınmaz');
   static String get shortcuts => _t('Text shortcuts', 'Metin kısayolları');
   static String shortcutCount(int n) => n == 0
       ? _t('None yet: e.g. "adr" → your address', 'Henüz yok: örneğin "adr" → adresin')
@@ -207,23 +156,11 @@ class S {
 
   static String get language => _t('App language', 'Uygulama dili');
 
-  static String get tips => _t('Tips', 'İpuçları');
-  static String get tipsBody => _t(
-    '• Hold space, then move your finger anywhere on the keyboard to move the cursor. Tap with a second finger to start selecting.\n• Slide left from ⌫ to delete whole words\n• Hold the mic key and speak; lift to insert, slide up to cancel\n• Hold a key for accents and digits\n• Double-tap ⇧ for caps lock\n• Hold ?123 to switch layout or keyboard\n• Tap a suggestion to use it; hold it to forget the word\n• The smiley at the left of the strip opens emoji, the clipboard at its right your copied texts, with a search; hold it for select, copy, cut and paste keys\n• Type a sum and = (25*4=) to get the result in the strip\n• Slide over a word\'s letters without lifting your finger to write it\n• Select text and tap TT in the strip for small letters, First Letters or CAPITALS\n• ⌫ right after an autocorrection brings back what you typed',
-    '• Boşluğa basılı tut, sonra parmağını klavyenin her yerinde gezdirerek imleci taşı. Seçmeye başlamak için ikinci parmakla dokun.\n• Bütün kelimeleri silmek için ⌫ tuşundan sola kaydır\n• Mikrofona basılı tutup konuş; bırakınca eklenir, iptal için yukarı kaydır\n• Aksan ve rakam için tuşa basılı tut\n• Büyük harf kilidi için ⇧ tuşuna iki kez dokun\n• Düzen ya da klavye değiştirmek için ?123 tuşuna basılı tut\n• Öneriye dokununca yazılır; basılı tutunca kelime unutulur\n• Şeridin solundaki gülen yüz emojileri, sağındaki pano kopyaladıklarını açar, içinde arama da var; basılı tutunca seçme, kopyalama, kesme ve yapıştırma tuşları gelir\n• Bir işlem ve = yaz (25*4=), sonucu şeritte çıkar\n• Parmağını kaldırmadan harflerin üstünden geçerek kelimeyi yaz\n• Metni seçip şeritteki TT simgesine dokununca küçük harf, İlk Harfler Büyük ve BÜYÜK HARF sırayla gelir\n• Otomatik düzeltmeden hemen sonra ⌫ yazdığını geri getirir',
-  );
+  static String get aboutHeader => _t('About', 'Hakkında');
+  static String get layoutsOn123 => _t('On ?123', '?123 tuşunda');
 
   static String get voice => _t('Voice typing', 'Sesle yazma');
-  static String get voiceBody => _t(
-    'Hold the mic key next to the comma and speak.'
-        ' Lift your finger to insert the words.'
-        ' Say "comma", "full stop", "question mark" or "new line" for punctuation.'
-        ' Your speech is turned into text on the phone by Android\'s on-device recognizer; nothing is sent anywhere.',
-    'Virgülün yanındaki mikrofon tuşuna basılı tut ve konuş.'
-        ' Parmağını kaldırınca metin eklenir.'
-        ' Noktalama için "virgül", "nokta", "soru işareti" ya da "yeni satır" de.'
-        ' Konuşman Android\'in cihaz üstü tanıyıcısıyla telefonda metne çevrilir; hiçbir yere gönderilmez.',
-  );
+  static String get voiceBody => _t('Hold the mic key and speak. It is turned into text on the phone.', 'Mikrofon tuşuna basılı tutup konuş. Ses telefonda metne çevrilir.');
   static String get mic => _t('Microphone', 'Mikrofon');
   static String get micBody => _t(
     'Needed to hear you while you dictate.',
@@ -293,10 +230,7 @@ class S {
   );
   static String get tourVoiceTitle =>
       _t('Hold the mic to type by voice', 'Sesle yazmak için mikrofona basılı tut');
-  static String get tourVoiceText => _t(
-    'Speak while holding; lift your finger to insert the words, slide up to cancel. The speech is turned into text on the phone.',
-    'Basılı tutarken konuş; parmağını kaldırınca metin eklenir, iptal için yukarı kaydır. Ses telefonun içinde metne çevrilir.',
-  );
+  static String get tourVoiceText => _t('Speak while holding; lift to insert, slide up to cancel. Say "comma", "full stop" or "new line" for punctuation.', 'Basılı tutarken konuş; bırakınca eklenir, iptal için yukarı kaydır. Noktalama için "virgül", "nokta" ya da "yeni satır" de.');
   static String get tourGlideTitle =>
       _t('Slide over the letters', 'Harflerin üstünden kaydır');
   static String get tourGlideText => _t(
@@ -310,9 +244,13 @@ class S {
     'Metni seçip TT simgesine dokun: küçük harf, İlk Harfler Büyük ya da BÜYÜK HARF. Pano simgesine basılı tutunca ok, seç, kopyala, kes ve yapıştır tuşları gelir.',
   );
   static String get tourMoreTitle => _t('And more', 'Daha fazlası');
-  static String get tourMoreText => _t(
-    'Red lines under typos without a box over them, sums like 25*4=, a searchable clipboard, a split keyboard, eight themes and a backup of your words. All in Settings.',
-    'Kutu açmayan yazım denetimi, 25*4= gibi hesaplar, aranabilen pano, bölünmüş klavye, sekiz tema ve kelimelerinin yedeği. Hepsi Ayarlar\'da.',
+  static String get tourMoreText => _t('Emoji on the left of the strip, a searchable clipboard on the right. Type 25*4= for the result, ⌫ right after an autocorrection brings back what you typed. Spell check, split keyboard, themes and backup are in Settings.', "Şeridin solunda emojiler, sağında aranabilen pano. 25*4= yazınca sonuç çıkar; otomatik düzeltmeden hemen sonra ⌫ yazdığını geri getirir. Yazım denetimi, bölünmüş klavye, temalar ve yedek Ayarlar'da.");
+  static String get chipEmoji => _t('Emoji', 'Emoji');
+  static String get tourHoldTitle =>
+      _t('Hold a key for more', 'Fazlası için tuşa basılı tut');
+  static String get tourHoldText => _t(
+    'Top-row letters give digits; a, i, o, u give â, î, ô, û. Double-tap ⇧ to lock capitals.',
+    'Üst sıradaki harfler rakam, a, i, o, u harfleri â, î, ô, û verir. Büyük harf kilidi için ⇧ tuşuna iki kez dokun.',
   );
   static String get chipSpell => _t('Spell check', 'Yazım denetimi');
   static String get chipSums => _t('25×4 = 100', '25×4 = 100');
@@ -351,9 +289,6 @@ class S {
   static String get shareFailed => _t('Could not share', 'Paylaşılamadı');
 
   static String get privacy => _t('Privacy', 'Gizlilik');
-  static String get privacyBody => _t(
-    'Quiet Keys has no internet permission and sends nothing anywhere. Word suggestions keep the words you type only on this phone (never from password fields); turn them off or clear them above.',
-    "Quiet Keys'in internet izni yok, hiçbir yere bir şey göndermez. Kelime önerileri yazdığın kelimeleri yalnız bu telefonda tutar (şifre alanlarından asla); yukarıdan kapatabilir ya da silebilirsin.",
-  );
+  static String get privacyBody => _t('No internet permission: nothing leaves the phone', 'İnternet izni yok: hiçbir şey telefondan çıkmaz');
   static String get about => _t('Version', 'Sürüm');
 }

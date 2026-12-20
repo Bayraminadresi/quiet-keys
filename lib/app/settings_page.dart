@@ -282,17 +282,11 @@ class _SettingsPageState extends State<SettingsPage> {
     await AppBridge.set(key, value);
   }
 
-  String _layoutName(KbLayout id) => switch (id) {
-    KbLayout.f => S.layoutF,
-    KbLayout.trq => S.layoutTrQ,
-    KbLayout.q => S.layoutQ,
+  String _layoutShort(KbLayout id) => switch (id) {
+    KbLayout.f => 'F',
+    KbLayout.trq => S.lang == 'tr' ? 'Türkçe Q' : 'Turkish Q',
+    KbLayout.q => S.lang == 'tr' ? 'İngilizce Q' : 'English Q',
   };
-
-  String _preview(KbLayout id) =>
-      layoutFor(id).letterRows.first
-          .where((k) => k.kind == KeyKind.char)
-          .map((k) => k.text)
-          .join(' ');
 
   @override
   Widget build(BuildContext context) {
@@ -308,7 +302,9 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
       ),
-      body: ListView(
+      body: ListTileTheme(
+        data: const ListTileThemeData(visualDensity: VisualDensity(vertical: -2)),
+        child: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           if (!_enabled || !_selected) ...[
@@ -343,85 +339,76 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           _Header(S.layout),
-          RadioGroup<KbLayout>(
-            groupValue: _p.layout,
-            onChanged: (v) {
-              if (v == null) return;
-              _set(Prefs.keyLayout, v.name);
-              if (!enabledSet.contains(v)) {
-                _set(
-                  Prefs.keyEnabled,
-                  [...enabledSet.map((e) => e.name), v.name].join(','),
-                );
-              }
-            },
-            child: Column(
-              children: [
-                for (final id in KbLayout.values)
-                  RadioListTile<KbLayout>(
-                    value: id,
-                    title: Text(_layoutName(id)),
-                    subtitle: Text(
-                      _preview(id),
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        color: cs.onSurfaceVariant,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-              ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<KbLayout>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final id in KbLayout.values)
+                    ButtonSegment(value: id, label: Text(_layoutShort(id), maxLines: 1, softWrap: false)),
+                ],
+                selected: {_p.layout},
+                onSelectionChanged: (sel) {
+                  final v = sel.first;
+                  _set(Prefs.keyLayout, v.name);
+                  if (!enabledSet.contains(v)) {
+                    _set(Prefs.keyEnabled, [...enabledSet.map((e) => e.name), v.name].join(','));
+                  }
+                },
+              ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(
-              S.switchBetween,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Wrap(
-              spacing: 8,
+            padding: const EdgeInsets.fromLTRB(16, 6, 12, 0),
+            child: Row(
               children: [
-                for (final id in KbLayout.values)
-                  FilterChip(
-                    label: Text(_layoutName(id)),
-                    selected: enabledSet.contains(id),
-                    onSelected: id == _p.layout
-                        ? null
-                        : (on) {
-                            final next = {...enabledSet};
-                            on ? next.add(id) : next.remove(id);
-                            _set(
-                              Prefs.keyEnabled,
-                              [
-                                for (final l in KbLayout.values)
-                                  if (next.contains(l)) l.name,
-                              ].join(','),
-                            );
-                          },
+                Text(S.layoutsOn123, style: TextStyle(color: cs.onSurfaceVariant)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final id in KbLayout.values)
+                        FilterChip(
+                          visualDensity: VisualDensity.compact,
+                          showCheckmark: false,
+                          label: Text(_layoutShort(id)),
+                          selected: enabledSet.contains(id),
+                          onSelected: id == _p.layout
+                              ? null
+                              : (on) {
+                                  final next = {...enabledSet};
+                                  on ? next.add(id) : next.remove(id);
+                                  _set(
+                                    Prefs.keyEnabled,
+                                    [
+                                      for (final l in KbLayout.values)
+                                        if (next.contains(l)) l.name,
+                                    ].join(','),
+                                  );
+                                },
+                        ),
+                    ],
                   ),
+                ),
               ],
             ),
           ),
           _Header(S.typing),
           SwitchListTile(
             title: Text(S.autoCaps),
-            subtitle: Text(S.autoCapsBody),
             value: _p.autoCaps,
             onChanged: (v) => _set(Prefs.keyAutoCaps, v),
           ),
           SwitchListTile(
             title: Text(S.doubleSpace),
-            subtitle: Text(S.doubleSpaceBody),
             value: _p.doubleSpace,
             onChanged: (v) => _set(Prefs.keyDoubleSpace, v),
           ),
           SwitchListTile(
             title: Text(S.suggest),
-            subtitle: Text(S.suggestBody),
             value: _p.suggest,
             onChanged: (v) => _set(Prefs.keySuggest, v),
           ),
@@ -433,7 +420,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           SwitchListTile(
             title: Text(S.glide),
-            subtitle: Text(S.glideBody),
             value: _p.glide,
             onChanged: (v) => _set(Prefs.keyGlide, v),
           ),
@@ -483,10 +469,10 @@ class _SettingsPageState extends State<SettingsPage> {
           _Header(S.backup),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(S.backupBody, style: TextStyle(color: cs.onSurfaceVariant, height: 1.4)),
+            child: Text(S.backupBody, style: TextStyle(color: cs.onSurfaceVariant)),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -548,13 +534,6 @@ class _SettingsPageState extends State<SettingsPage> {
               custom: _p.vibrateStyle == 'custom',
               onEnd: (v) => _setVibe(length: v),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                S.vibrateCustomBody,
-                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
-              ),
-            ),
           ],
           SwitchListTile(
             title: Text(S.sound),
@@ -563,7 +542,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           SwitchListTile(
             title: Text(S.deleteDust),
-            subtitle: Text(S.deleteDustBody),
             value: _p.deleteDust,
             onChanged: (v) => _set(Prefs.keyDeleteDust, v),
           ),
@@ -583,21 +561,20 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => _set(Prefs.keyPalette, v),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    S.keyboardHeight,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                ),
+                Expanded(child: Text(S.keyboardHeight, style: Theme.of(context).textTheme.bodyLarge)),
                 Text(
                   '${((_heightDrag ?? _p.keyHeightDp) / Prefs.defaultKeyHeight * 100).round()}%',
-                  style: TextStyle(
-                    color: cs.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+                ),
+                IconButton(
+                  tooltip: S.reset,
+                  icon: const Icon(Icons.restart_alt),
+                  onPressed: _p.keyHeightDp == Prefs.defaultKeyHeight
+                      ? null
+                      : () => _set(Prefs.keyKeyHeightDp, Prefs.defaultKeyHeight),
                 ),
               ],
             ),
@@ -613,33 +590,8 @@ class _SettingsPageState extends State<SettingsPage> {
               if (mounted) setState(() => _heightDrag = null);
             },
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: Row(
-              children: [
-                Text(
-                  S.lower,
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: _p.keyHeightDp == Prefs.defaultKeyHeight
-                      ? null
-                      : () =>
-                            _set(Prefs.keyKeyHeightDp, Prefs.defaultKeyHeight),
-                  child: Text(S.reset),
-                ),
-                const Spacer(),
-                Text(
-                  S.taller,
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
           SwitchListTile(
             title: Text(S.numberRow),
-            subtitle: Text(S.numberRowBody),
             value: _p.numberRow,
             onChanged: (v) => _set(Prefs.keyNumberRow, v),
           ),
@@ -660,16 +612,7 @@ class _SettingsPageState extends State<SettingsPage> {
               widget.onPrefs(p);
             },
           ),
-          _Header(S.tips),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(S.tipsBody, style: const TextStyle(height: 1.6)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.share_outlined),
-            title: Text(S.shareApp),
-            onTap: _shareApp,
-          ),
+          _Header(S.aboutHeader),
           ListTile(
             leading: const Icon(Icons.play_circle_outline),
             title: Text(S.showIntro),
@@ -679,7 +622,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          _Header(S.privacy),
+          ListTile(
+            leading: const Icon(Icons.share_outlined),
+            title: Text(S.shareApp),
+            onTap: _shareApp,
+          ),
           ListTile(
             leading: const Icon(Icons.lock_outline),
             title: Text(S.privacyBody),
@@ -695,6 +642,7 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: const Text(S.wordListCredit),
           ),
         ],
+      ),
       ),
     );
   }
@@ -781,7 +729,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 24, 16, 6),
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
     child: Text(
       text,
       style: TextStyle(
@@ -933,35 +881,36 @@ class _ThemePicker extends StatelessWidget {
   const _ThemePicker({required this.value, required this.onChanged});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(S.colorTheme, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 2),
-          Text(S.colorThemeBody, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 4,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.78,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(S.colorTheme, style: Theme.of(context).textTheme.bodyLarge),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 66,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               for (final t in keyboardThemes)
-                _ThemeCard(theme: t, selected: t.id == value, onTap: () => onChanged(t.id)),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: _ThemeCard(theme: t, selected: t.id == value, onTap: () => onChanged(t.id)),
+                ),
             ],
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }
 
+/// A theme as a tiny keyboard: light half on the left, dark half on the right.
 class _ThemeCard extends StatelessWidget {
   final KeyboardTheme theme;
   final bool selected;
@@ -971,37 +920,45 @@ class _ThemeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Expanded(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.all(2.5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: selected ? cs.primary : cs.outlineVariant, width: selected ? 2.5 : 1),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Row(
-                  children: [
-                    Expanded(child: _MiniBoard(theme.light)),
-                    Expanded(child: _MiniBoard(theme.dark)),
-                  ],
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: S.lang == 'tr' ? theme.nameTr : theme.nameEn,
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 62,
+          child: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 62,
+                height: 44,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: selected ? cs.primary : cs.outlineVariant, width: selected ? 2.5 : 1),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Row(
+                    children: [
+                      Expanded(child: _MiniBoard(theme.light)),
+                      Expanded(child: _MiniBoard(theme.dark)),
+                    ],
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: 4),
+              Text(
+                S.lang == 'tr' ? theme.nameTr : theme.nameEn,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            S.lang == 'tr' ? theme.nameTr : theme.nameEn,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1025,10 +982,9 @@ class _MiniBoard extends StatelessWidget {
     return ColoredBox(
       color: c.background,
       child: Padding(
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.all(2),
         child: Column(
           children: [
-            row([key(c.key), key(c.key), key(c.key)]),
             row([key(c.key), key(c.key), key(c.key)]),
             row([key(c.special), key(c.key), key(c.special)]),
             row([key(c.special), key(c.key, flex: 2), key(c.accent)]),

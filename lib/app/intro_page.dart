@@ -131,6 +131,12 @@ class _IntroPageState extends State<IntroPage> {
           text: S.tourDeleteText,
         ),
         TourPageData(
+          panel: scheme.tertiaryContainer,
+          art: const _HoldArt(),
+          title: S.tourHoldTitle,
+          text: S.tourHoldText,
+        ),
+        TourPageData(
           panel: scheme.primaryContainer,
           art: const _CaseArt(),
           title: S.tourCaseTitle,
@@ -147,6 +153,7 @@ class _IntroPageState extends State<IntroPage> {
           art: TourPrivacyArt(
             icon: Icons.auto_awesome_outlined,
             chips: [
+              (Icons.emoji_emotions_outlined, S.chipEmoji),
               (Icons.spellcheck, S.chipSpell),
               (Icons.calculate_outlined, S.chipSums),
               (Icons.content_paste, S.chipClipboard),
@@ -610,6 +617,79 @@ class _CaseArt extends StatelessWidget {
       },
     );
   }
+}
+
+/// Holding a top-row key brings its digit and accent up above it; lifting types the digit.
+/// Then a double tap on shift locks the capitals.
+class _HoldArt extends StatelessWidget {
+  const _HoldArt();
+
+  @override
+  Widget build(BuildContext context) {
+    // 'o' is the fifth key of the F top row, so its digit is 5 and its accent ô.
+    final key = _kbPoint(9 / 24, 0.5);
+    final shift = _kbPoint(1.5 / 24, 2.5);
+    final tr = S.lang == 'tr';
+    final before = tr ? 'Saat ' : 'At ';
+    return _Loop(
+      period: const Duration(milliseconds: 6400),
+      builder: (context, t) {
+        final c = _kbColors(context);
+        final holding = t > 0.12 && t < 0.46;
+        final popup = t > 0.24 && t < 0.46;
+        final typed = t > 0.46;
+        final taps = [0.62, 0.7];
+        final tapping = taps.any((x) => t > x - 0.03 && t < x + 0.02);
+        final locked = t > 0.72;
+        final fingerAt = t < 0.54 ? key : Offset.lerp(key, shift, _seg(t, 0.5, 0.58))!;
+        final fingerOn = _seg(t, 0.06, 0.12) - _seg(t, 0.9, 0.96);
+        final rows = locked ? [for (final r in _fRows) _upper(r)] : _fRows;
+        Widget cell(String ch, bool on) => Container(
+          width: 24,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: on ? c.accent : null,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(ch, style: TextStyle(fontSize: 15, color: on ? c.onAccent : c.text, height: 1)),
+        );
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _Field(Row(children: [Text(typed ? '${before}5' : before), _caret(context, t)])),
+            const SizedBox(height: 40),
+            _MiniKeyboard(
+              rows: rows,
+              pressed: holding ? 'o' : (tapping || locked ? 'shift' : null),
+              overlay: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (popup)
+                    Positioned(
+                      left: key.dx - 14,
+                      top: key.dy - 54,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: c.key,
+                          borderRadius: BorderRadius.circular(9),
+                          boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))],
+                        ),
+                        child: Row(children: [cell('5', true), cell(locked ? 'Ô' : 'ô', false)]),
+                      ),
+                    ),
+                  _Finger(fingerAt, opacity: fingerOn, press: holding || tapping ? 1 : 0),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  static String _upper(String row) => row.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
 }
 
 class _WelcomeArt extends StatelessWidget {
