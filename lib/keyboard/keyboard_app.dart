@@ -724,7 +724,9 @@ class _KeyboardAppState extends State<KeyboardApp> {
         _endGlide();
         continue;
       }
-      if (t.popup == null && t.key.def.isChar && !t.longFired) {
+      // A space still held when the next key comes is a typed space, not a trackpad hold.
+      final quickSpace = t.key.def.kind == KeyKind.space && !t.movedCursor;
+      if (t.popup == null && (t.key.def.isChar || quickSpace) && !t.longFired) {
         t.cancelTimers();
         _touches.remove(id);
         _activate(t.key.def);
@@ -786,7 +788,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
         setState(() => _shift = _Shift.locked);
       });
     } else if (k.kind == KeyKind.space) {
-      t.longTimer = Timer(const Duration(milliseconds: 350), () {
+      t.longTimer = Timer(const Duration(milliseconds: 220), () {
         if (!t.movedCursor && !_searching) _enterTrackpad(t);
       });
     } else if (k.kind == KeyKind.symbols &&
@@ -956,20 +958,14 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final k = t.key.def.kind;
     if (_searching && (k == KeyKind.space || k == KeyKind.delete)) return;
     if (k == KeyKind.space) {
-      // Quick slide on space moves the cursor sideways.
+      // Sliding on space before the hold time is up goes straight to the trackpad, so
+      // the letters always fade out and the cursor follows from the first move.
       final dx = e.localPosition.dx - t.start.dx;
-      if (!t.movedCursor && dx.abs() < 12) return;
-      if (!t.movedCursor) {
-        t.movedCursor = true;
-        t.longTimer?.cancel();
-      }
-      final step = 9.0;
-      t.accumX += e.delta.dx;
-      while (t.accumX.abs() >= step) {
-        final dir = t.accumX.sign.toInt();
-        _channel.invokeMethod('cursorH', {'dir': dir, 'select': false});
-        t.accumX -= dir * step;
-      }
+      if (dx.abs() < 12) return;
+      t.cancelTimers();
+      t.movedCursor = true;
+      _enterTrackpad(t);
+      _trackpadMove(t, Offset(dx, 0));
       return;
     }
     if (k == KeyKind.delete) {
@@ -1456,7 +1452,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
       color: th.subtle.withValues(alpha: s.length > 1 ? 0.3 : 0),
     );
     return AnimatedOpacity(
-      duration: const Duration(milliseconds: 170),
+      duration: const Duration(milliseconds: 110),
       opacity: _trackpad ? 0 : 1,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),

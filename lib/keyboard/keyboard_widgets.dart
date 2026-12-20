@@ -4,7 +4,7 @@ import 'keyboard_theme.dart';
 
 enum KeyStyle { normal, special, accent, active }
 
-const _fade = Duration(milliseconds: 170);
+const _fade = Duration(milliseconds: 110);
 
 /// One key. In trackpad mode ([blank]) the label fades out and the key melts into the surface.
 class KeyView extends StatelessWidget {
