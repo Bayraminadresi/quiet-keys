@@ -1,0 +1,3 @@
+* Shorter settings: fewer explanation lines, layouts in one row, colour themes in one scrolling row, a reset button for keyboard height.
+* The tips are now in the intro, with a new page for holding a key (digits, accents, caps lock).
+* 16 everyday Turkish words added to the built-in list.
