@@ -1,0 +1,2 @@
+* The first-run tour has three new pages: glide typing and changing capitals as small animations, and a page listing the newer features.
+* With many pages the dots at the bottom of the tour now shrink instead of pushing the button off the screen.

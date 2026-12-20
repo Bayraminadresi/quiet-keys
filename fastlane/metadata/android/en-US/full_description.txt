@@ -1,0 +1,18 @@
+A Turkish keyboard for Android with Turkish F, Turkish Q and English Q layouts, a trackpad space bar and offline voice typing.
+
+Typing:
+* Correct Turkish capitals (i → İ, ı → I), automatic capitals and two spaces for ". ".
+* Word suggestions learned on the phone, plus a large Turkish dictionary (about 42,000 words) from the first day.
+* Autocorrect that adds missing Turkish marks ("cok" → "çok") and fixes one-letter slips.
+* Glide typing on all three layouts.
+* Its own offline spell checker: a red line without Android's pop-up box (Android 12+).
+* Emoji page, clipboard history with pins, editing keys (arrows, select, copy, cut, paste) and case changing.
+* Split keyboard, sums in the strip (25*4=), text shortcuts, learned-word list, backup and restore.
+* Hold the space bar to turn the whole keyboard into a trackpad for the cursor.
+
+Voice typing: hold the microphone key and speak. Speech is recognised on the phone by Android's on-device recognizer, so it works in airplane mode. Spoken punctuation in Turkish and English.
+
+Privacy:
+* No internet permission. Only vibration and, for voice typing, the microphone.
+* Learned words stay in the app's private storage and are never taken from password fields.
+* No account, no ads, no analytics. Open source (MIT). The large word list comes from FrequencyWords (CC BY-SA 4.0).
