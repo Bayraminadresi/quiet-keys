@@ -110,13 +110,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
   /// Text just copied, offered in the strip until something is typed (dots for a password).
   String? _clipOffer;
 
-  /// The phone's autofill service offers chips (saved passwords, SMS codes) for this field.
-  /// Android draws them; the strip only leaves room for them at [_autofillKey].
-  bool _autofill = false;
-  final _autofillKey = GlobalKey();
-  List<double>? _sentAutofillArea;
-  int? _sentAutofillStyle;
-
   /// Screen height (dp) when the phone lies sideways, else 0. See [_compact].
   double _screenH = 0;
 
@@ -200,9 +193,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
         _applyPrefs(Prefs.fromDynamic(call.arguments));
       case 'screen':
         setState(() => _screenH = (call.arguments as num).toDouble());
-      case 'autofill':
-        final on = call.arguments == true;
-        if (on != _autofill) setState(() => _autofill = on);
       case 'clip':
         final text = call.arguments as String?;
         if (text != _clipOffer) setState(() => _clipOffer = text);
@@ -1083,13 +1073,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
     final bottomPad = 6.0 + navInset;
     // The strip also holds the emoji and clipboard buttons, so it stays in every typing field;
     // without suggestions its word slots are simply empty.
-    final wordStrip =
-        !_password && (_kind == 'text' || _kind == 'email' || _kind == 'url');
-    // Autofill chips (a code from an SMS, a saved password) also come in number and password
-    // fields, which otherwise have no strip.
-    final strip = wordStrip || _autofill ? (_compact ? 36.0 : _stripH) : 0.0;
-    _autofillColors(th);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reportAutofillArea());
+    final strip =
+        !_password && (_kind == 'text' || _kind == 'email' || _kind == 'url')
+        ? (_compact ? 36.0 : _stripH)
+        : 0.0;
     // The search adds a row with the texts found.
     final found = _searching ? (_compact ? 42.0 : 66.0) : 0.0;
     if (_compact) {
@@ -1167,10 +1154,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
                                     ),
                                   )
                                 else if (strip > 0)
-                                  SizedBox(
-                                    height: strip,
-                                    child: _strip(th, tools: wordStrip),
-                                  ),
+                                  SizedBox(height: strip, child: _strip(th)),
                                 Expanded(
                                   child: switch (_page) {
                                     _Page.emoji => EmojiPanel(
@@ -1370,55 +1354,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
   }
 
   /// Three suggestions, the best in the middle. Tap to use one, hold to forget the word.
-  /// Tells Android the theme's colours for the autofill chips (used for the next field).
-  void _autofillColors(KeyboardColors th) {
-    final style = Object.hash(th.special.toARGB32(), th.text.toARGB32());
-    if (style == _sentAutofillStyle) return;
-    _sentAutofillStyle = style;
-    _channel.invokeMethod('autofillStyle', {
-      'chip': th.special.toARGB32(),
-      'text': th.text.toARGB32(),
-    });
-  }
-
-  /// Tells Android where the chips go (logical pixels in the keyboard), or null to hide them.
-  void _reportAutofillArea() {
-    if (!mounted) return;
-    List<double>? area;
-    final box = _autofillKey.currentContext?.findRenderObject() as RenderBox?;
-    if (_autofill &&
-        _voice == null &&
-        !_searching &&
-        !_trackpad &&
-        box != null &&
-        box.attached &&
-        box.hasSize) {
-      final o = box.localToGlobal(Offset.zero);
-      area = [o.dx, o.dy, box.size.width, box.size.height]
-          .map((v) => v.roundToDouble())
-          .toList();
-    }
-    final same = area == null
-        ? _sentAutofillArea == null
-        : _sentAutofillArea != null &&
-              List.generate(4, (i) => area![i] == _sentAutofillArea![i])
-                  .every((e) => e);
-    if (same) return;
-    _sentAutofillArea = area;
-    _channel.invokeMethod('autofillArea', area);
-  }
-
-  Widget _strip(KeyboardColors th, {bool tools = true}) {
-    // Autofill chips take the middle of the strip; Android draws them over this empty slot.
-    if (_autofill) {
-      final slot = Expanded(child: SizedBox.expand(key: _autofillKey));
-      if (!tools) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-          child: Row(children: [slot]),
-        );
-      }
-    }
+  Widget _strip(KeyboardColors th) {
     final s = _suggestions;
     final order = [
       if (s.length > 1) s[1] else null,
@@ -1533,9 +1469,7 @@ class _KeyboardAppState extends State<KeyboardApp> {
               _feedback('key');
               _channel.invokeMethod('undo');
             }),
-            if (_autofill)
-              Expanded(child: SizedBox.expand(key: _autofillKey))
-            else if (offer != null)
+            if (offer != null)
               clipOffer(offer)
             else ...[
               slot(order[0], false),

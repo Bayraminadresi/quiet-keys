@@ -1,0 +1,1 @@
+* Removed the autofill chips added in 1.27.0: the suggestion strip is back to how it was in 1.26.1.

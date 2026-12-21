@@ -83,8 +83,3 @@ kotlin {
 flutter {
     source = "../.."
 }
-
-dependencies {
-    // Styles for the keyboard's autofill chips (saved passwords, SMS codes); no network.
-    implementation("androidx.autofill:autofill:1.1.0")
-}

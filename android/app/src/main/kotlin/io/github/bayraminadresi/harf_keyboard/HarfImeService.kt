@@ -7,7 +7,6 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
-import android.os.Bundle
 import android.text.InputType
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -15,8 +14,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InlineSuggestionsRequest
-import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import io.flutter.FlutterInjector
@@ -43,9 +40,6 @@ class HarfImeService : InputMethodService() {
     private var swipeAnchor = -1
     private var swipeText = ""
     private lateinit var voice: VoiceInput
-
-    /** Saved passwords and SMS codes from the phone's autofill service, shown in the strip. */
-    private val autofill = AutofillStrip(this) { on -> channel.invokeMethod("autofill", on) }
 
     /** This field may show suggestions and learn words (text, not a password, not marked private). */
     private var suggestField = false
@@ -183,7 +177,6 @@ class HarfImeService : InputMethodService() {
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         flutterView = view
         container = frame
-        autofill.attach(frame)
         return frame
     }
 
@@ -230,18 +223,8 @@ class HarfImeService : InputMethodService() {
         settleGlide()
         edited?.let { leaveEdited(it) }
         WordStore.save(this)
-        autofill.clear()
         channel.invokeMethod("finish", null)
         engine.lifecycleChannel.appIsInactive()
-    }
-
-    // Android asks for this whenever a field may be autofilled (Android 11+, our minimum).
-    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? =
-        runCatching { autofill.request() }.getOrNull()
-
-    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
-        autofill.respond(response)
-        return true
     }
 
     override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo?) {
@@ -511,16 +494,6 @@ class HarfImeService : InputMethodService() {
             }
             "feedback" -> {
                 feedback(args as String)
-                return null
-            }
-            "autofillArea" -> {
-                autofill.setArea((args as? List<*>)?.map { (it as Number).toDouble() })
-                return null
-            }
-            "autofillStyle" -> {
-                val m = args as Map<*, *>
-                autofill.chipColor = (m["chip"] as Number).toInt()
-                autofill.textColor = (m["text"] as Number).toInt()
                 return null
             }
             "setHeight" -> {
