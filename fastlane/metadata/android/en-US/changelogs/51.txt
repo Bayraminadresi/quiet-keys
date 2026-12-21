@@ -1,0 +1,2 @@
+* Autofill in the suggestion strip (Android 11+): SMS codes, saved passwords and e-mail addresses from your phone's autofill service appear as chips, also in number and password fields.
+* The keyboard itself still reads no SMS and has no internet access.
