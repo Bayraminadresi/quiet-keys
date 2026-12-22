@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../shared/layouts.dart';
 import '../shared/prefs.dart';
 import 'clip_panel.dart';
-import 'dust.dart';
 import 'edit_panel.dart';
 import 'emoji_panel.dart';
 import 'glide.dart';
@@ -129,8 +128,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
   /// Trackpad mode (hold space): labels fade out and the whole keyboard moves the cursor.
   bool _trackpad = false;
 
-  /// Deleted text crumbling to dust above the keys.
-  final _dust = DustController();
 
   /// The line of the finger that is (or may soon be) gliding.
   final _trail = GlideTrail();
@@ -484,14 +481,10 @@ class _KeyboardAppState extends State<KeyboardApp> {
     _afterDelete(await _channel.invokeMethod('delete'));
   }
 
-  /// The native side answers a delete with the caps mode and the text that went.
+  /// The native side answers a delete with the caps mode.
   void _afterDelete(Object? r) {
     if (!mounted) return;
     final m = r is Map ? r : const {};
-    final gone = m['gone'];
-    if (_prefs.deleteDust && gone is String && gone.isNotEmpty) {
-      _dust.burst(gone);
-    }
     setState(() => _applyCaps(m['caps'] is int ? m['caps'] as int : 0));
   }
 
@@ -1232,13 +1225,6 @@ class _KeyboardAppState extends State<KeyboardApp> {
                                   },
                                 ),
                               ],
-                            ),
-                          ),
-                          Positioned.fill(
-                            child: DustLayer(
-                              controller: _dust,
-                              color: th.text,
-                              lineY: strip > 0 ? strip / 2 : 22,
                             ),
                           ),
                         ],

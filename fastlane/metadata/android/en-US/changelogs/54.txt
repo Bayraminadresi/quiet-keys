@@ -1,0 +1,1 @@
+* Deleted text no longer crumbles above the keys in apps that do not tell the keyboard where their text is. Where they do, the dust still rises right from the text.

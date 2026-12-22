@@ -269,16 +269,12 @@ class HarfImeService : InputMethodService() {
     private fun dustOn() = prefs.getBoolean("deleteDust", true)
 
     /**
-     * Lets [gone] crumble where it was in the app ([lines], found before deleting); returns what
-     * the keys should show crumbling instead: nothing when it went at the text, or all of it
-     * when the app does not say where its text is.
+     * Lets text crumble where it was in the app ([lines], found before deleting). Apps that do not
+     * say where their text is (Flutter ones) get no dust: anywhere else it looks out of place.
      */
-    private fun dustAt(gone: String, lines: List<DustOverlay.Line>?): String {
+    private fun dustAt(lines: List<DustOverlay.Line>?) {
         val parent = container
-        if (gone.isEmpty() || lines == null || parent == null) return gone
-        // If the popup cannot be shown, the dust falls above the keys instead.
-        if (!dust.burst(parent, lines)) return gone
-        return ""
+        if (lines != null && parent != null) dust.burst(parent, lines)
     }
 
     override fun onUpdateSelection(
@@ -388,11 +384,10 @@ class HarfImeService : InputMethodService() {
                 return null
             }
             "delete" -> {
-                // What was deleted goes back to the keys, which let it crumble to dust.
                 // Only text selected by sliding from ⌫ crumbles to dust (swipeDeleteEnd), not
                 // single letters or held ⌫.
                 if (!undoGlide() && !undoFix()) deleteBackward()
-                return mapOf("caps" to capsMode(), "gone" to "")
+                return mapOf("caps" to capsMode())
             }
             "undo" -> {
                 lastFix = null
@@ -465,7 +460,6 @@ class HarfImeService : InputMethodService() {
             }
             "swipeDeleteEnd" -> {
                 val commit = args == true
-                var gone = ""
                 if (swipeAnchor >= 0) {
                     if (commit && selStart != selEnd) {
                         val hi = maxOf(selStart, selEnd)
@@ -476,14 +470,14 @@ class HarfImeService : InputMethodService() {
                                 DustOverlay.ownLines.ifEmpty { null }
                             else -> dust.linesBefore(hi, text)
                         }
-                        gone = dustAt(text, lines)
+                        dustAt(lines)
                         ic?.commitText("", 1)
                     } else {
                         ic?.setSelection(swipeAnchor, swipeAnchor)
                     }
                 }
                 swipeAnchor = -1
-                return mapOf("caps" to capsMode(), "gone" to gone)
+                return mapOf("caps" to capsMode())
             }
             "voiceStart" -> {
                 voice.start(args as String)

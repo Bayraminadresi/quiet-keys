@@ -28,7 +28,7 @@ import kotlin.random.Random
  * see-through popup above it that never takes a touch.
  *
  * Where the text is comes from the app (CursorAnchorInfo). Apps that do not tell return
- * null from [rectBefore]; the keyboard then shows the dust above its own keys instead.
+ * null from [linesBefore]; there the text just goes, without dust.
  */
 class DustOverlay(private val context: Context) {
     private var popup: PopupWindow? = null
@@ -78,7 +78,7 @@ class DustOverlay(private val context: Context) {
 
     /**
      * Where [text], the characters just before text index [cursor], sat on screen, line by
-     * line, or null when the app never said (the dust then falls above the keys). Letters
+     * line, or null when the app never said (no dust then). Letters
      * before the cursor do not move when the ones after them go, so a report a frame old still
      * points the right way.
      */

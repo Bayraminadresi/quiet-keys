@@ -78,7 +78,7 @@ class Prefs {
   int get vibrateStrength => raw[keyVibrateStrength] is num ? (raw[keyVibrateStrength] as num).round().clamp(1, 100) : 100;
   int get vibrateLength => raw[keyVibrateLength] is num ? (raw[keyVibrateLength] as num).round().clamp(5, 40) : 15;
 
-  /// Deleted letters crumble to dust above the keys.
+  /// Deleted letters crumble to dust where they were in the app.
   bool get deleteDust => _b(keyDeleteDust, true);
 
   /// Keep offensive words out of suggestions and voice typing.
