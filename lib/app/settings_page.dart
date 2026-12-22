@@ -10,6 +10,7 @@ import '../shared/prefs.dart';
 import 'intro_page.dart';
 import 'learned_page.dart';
 import 'shortcuts_page.dart';
+import 'own_field.dart';
 import 'strings.dart';
 
 class AppBridge {
@@ -328,14 +329,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: TextField(
+            child: OwnField(
               decoration: InputDecoration(
                 labelText: S.tryHere,
                 border: const OutlineInputBorder(),
               ),
-              textCapitalization: TextCapitalization.sentences,
-              minLines: 1,
-              maxLines: 3,
             ),
           ),
           _Header(S.layout),

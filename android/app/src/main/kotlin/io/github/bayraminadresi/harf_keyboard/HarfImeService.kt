@@ -470,7 +470,12 @@ class HarfImeService : InputMethodService() {
                     if (commit && selStart != selEnd) {
                         val hi = maxOf(selStart, selEnd)
                         val text = ic?.getSelectedText(0)?.toString() ?: ""
-                        val lines = if (dustOn()) dust.linesBefore(hi, text) else null
+                        val lines = when {
+                            !dustOn() -> null
+                            currentInputEditorInfo?.packageName == packageName && DustOverlay.ownText == text ->
+                                DustOverlay.ownLines.ifEmpty { null }
+                            else -> dust.linesBefore(hi, text)
+                        }
                         gone = dustAt(text, lines)
                         ic?.commitText("", 1)
                     } else {

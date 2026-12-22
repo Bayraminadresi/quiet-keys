@@ -58,7 +58,7 @@ On Android 13 and newer the keyboard records the microphone itself and streams i
 
 ## Privacy
 
-- **No internet access.** The app does not have Android's internet permission. It asks only for vibration and, for voice typing, the microphone.
+- **No internet access.** The app does not have Android's internet permission. It asks only for vibration and, for voice typing, the microphone and the audio setting that turns the microphone back on when another app left it muted (never during a call).
 - **Learning stays on the phone.** Word suggestions keep a list of the words you type and which word tends to follow which, in the app's private storage only (excluded from backups). Never from password fields or fields an app marks as private. Turn suggestions off or clear the learned words in Settings. Nothing you say is kept.
 - **Backups are yours.** A backup is written only when you ask for it, to the place you pick. It holds words you have typed, so keep it somewhere safe.
 - **No account, no ads, no analytics.**

@@ -69,6 +69,17 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(null)
                 }
+                "ownSelection" -> {
+                    // Where the text selected in this app's own box is, for the dust.
+                    val at = IntArray(2)
+                    window.decorView.getLocationOnScreen(at)
+                    DustOverlay.ownText = call.argument<String>("text")
+                    DustOverlay.ownLines = call.argument<List<Map<String, Any>>>("lines").orEmpty().map {
+                        fun px(key: String) = (it[key] as Number).toFloat()
+                        DustOverlay.Line(it["text"] as String, at[0] + px("x"), at[1] + px("top"), px("h"))
+                    }
+                    result.success(null)
+                }
                 "openImeSettings" -> {
                     startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success(null)

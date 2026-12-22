@@ -83,6 +83,8 @@ class VoiceMeter {
     @Volatile var speechFrames = 0
         private set
     private var frames = 0
+    /** Any sound at all came, even just the hiss of a quiet room. */
+    val alive get() = frames > 0
 
     fun add(frame: ShortArray, n: Int) {
         if (n <= 0) return

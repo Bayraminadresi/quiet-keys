@@ -317,12 +317,19 @@ class DustOverlay(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val MAX = 6000
-        const val TAG = "QuietKeysDust"
+    companion object {
+        private const val MAX = 6000
+        private const val TAG = "QuietKeysDust"
+
+        /**
+         * The text selected in Quiet Keys' own box and its lines on screen. Flutter fields do not
+         * report where their text is, so the box tells it here (the keyboard runs in the same process).
+         */
+        var ownText: String? = null
+        var ownLines: List<Line> = emptyList()
 
         /** Letters about the size the app shows them on a line [h] pixels tall. */
-        fun inkPaint(h: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private fun inkPaint(h: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = h * 0.72f
             color = Color.WHITE
         }

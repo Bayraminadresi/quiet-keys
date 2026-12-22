@@ -99,6 +99,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         if (file == null && !hasPermission(context)) return events.onError("permission")
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return events.onError("unavailable")
         cancel()
+        if (file == null && !openMicrophone()) return events.onError("micMuted")
         language = languageTag
         testFile = file
         finished.clear()
@@ -123,10 +124,31 @@ class VoiceInput(private val context: Context, private val events: Events) {
         }
     }
 
+    /**
+     * The microphone can be left muted for the whole phone by another app (a call muted and never
+     * unmuted): every app then records pure silence. Pressing the mic key asks for it, so it is
+     * turned on again, but never during a call, where the mute is meant. False if it stays muted.
+     */
+    private fun openMicrophone(): Boolean {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (!audio.isMicrophoneMute) return true
+        if (audio.mode == AudioManager.MODE_NORMAL) runCatching { audio.isMicrophoneMute = false }
+        Log.i(TAG, "microphone was muted for the whole phone, still muted=${audio.isMicrophoneMute}")
+        return !audio.isMicrophoneMute
+    }
+
+    /** Recording for a while already, and not even the hiss of a room came. */
+    private fun silent(): Boolean {
+        val t = take ?: return false
+        return testFile == null && t.end > RATE / 2 && !t.meter.alive
+    }
+
     /** Stops listening; the text so far is delivered with onDone once the recognizer finishes. */
     fun stop() {
         if (!running) return
         stopping = true
+        // Nothing to wait for: say so instead of closing without a word.
+        if (streaming && silent()) return fail("silent")
         if (streaming) {
             // The end of the audio ends the session; the last words arrive, then
             // onEndOfSegmentedSession. A recognizer that has only just woken up gets more time.
@@ -303,7 +325,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
             } catch (e: Exception) {
                 Log.w(TAG, "recording ended: ${e.message}")
                 // The microphone failed: say so instead of hanging.
-                main.post { if (running && alive && recorder === this) fail("audio") }
+                main.post { if (running && alive && recorder === this) fail(if (silent()) "silent" else "audio") }
             } finally {
                 take.finish()
                 if (file != null) main.post { if (running && recorder === this) this@VoiceInput.stop() }

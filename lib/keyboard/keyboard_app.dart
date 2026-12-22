@@ -600,6 +600,14 @@ class _KeyboardAppState extends State<KeyboardApp> {
         'The speech recognizer is busy. Try again.',
         'Ses tanıyıcı meşgul. Tekrar dene.',
       ),
+      'micMuted' => _t(
+        'The phone\'s microphone is turned off (by a call or a setting). Turn it on and try again.',
+        'Telefonun mikrofonu kapalı (bir görüşme ya da ayar kapatmış). Açıp tekrar dene.',
+      ),
+      'silent' => _t(
+        'No sound comes from the microphone. Another app may be holding it; if it goes on, restart the phone.',
+        'Mikrofondan hiç ses gelmiyor. Başka bir uygulama tutuyor olabilir; sürerse telefonu yeniden başlat.',
+      ),
       'audio' => _t(
         'The microphone could not be used.',
         'Mikrofon kullanılamadı.',

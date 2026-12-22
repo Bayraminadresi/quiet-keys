@@ -1,0 +1,4 @@
+* Voice typing: when another app left the phone's microphone muted, it is turned back on (never during a call). If no sound comes at all, the keyboard now says so instead of closing without a word.
+* Deleted text also crumbles where it was in the "Try it here" box of the settings.
+* New permission for this: change audio settings. Still no internet permission.
+* Changing the keyboard height in the settings no longer throws the page back to the top.

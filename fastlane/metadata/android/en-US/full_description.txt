@@ -13,6 +13,6 @@ Typing:
 Voice typing: hold the microphone key and speak. Speech is recognised on the phone by Android's on-device recognizer, so it works in airplane mode. Spoken punctuation in Turkish and English.
 
 Privacy:
-* No internet permission. Only vibration and, for voice typing, the microphone.
+* No internet permission. Only vibration and, for voice typing, the microphone and turning it back on when another app left it muted.
 * Learned words stay in the app's private storage and are never taken from password fields.
 * No account, no ads, no analytics. Open source (MIT). The large word list comes from FrequencyWords (CC BY-SA 4.0).
